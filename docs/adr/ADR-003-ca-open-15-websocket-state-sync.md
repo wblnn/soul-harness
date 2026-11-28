@@ -644,3 +644,198 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - `apps/soul-daemon/test/api-ws.test.ts` L407–L423、L523–L598、L844–L900
 
 **本 ADR 已获 Owner 批准（Accepted）；不代表 Hybrid 已实现或已验收，不代表 CA-OPEN-15 已关闭，也不授权 WebSocket Push 或 Outbox 实现。**
+
+---
+
+# Clarification — CA-OPEN-01 ADR-DRAFT R3.1
+
+- **状态**：Accepted Clarification — Owner-confirmed 2026-11-28；实现未开始
+- **归属**：ADR-003 Clarification；不重写、不删除 ADR-003 原有 Accepted 决策
+- **关联**：ADR-002 Addendum、CA-OPEN-01 P2、E0.2-FROZEN
+- **说明**：本 Clarification 只补充 Event status sequence、Snapshot 投影、pending Push、完整 Pull 与动态投影成员边界；不改变 Hybrid / v2 / v1 / 外部 best-effort 决策，也不授权实现。
+
+## C1. Persona 订阅范围与动态投影
+
+- Persona 订阅范围在连接建立时确定，首版保持固定。
+- `P(t)` 是动态投影：订阅 Persona 范围内活动 Event 全集 + 当前有限终态窗口内 Event。
+- 活动 Event 必须完整纳入 `P(t)`。
+- 终态窗口外历史不属于 `P(t)`，不由 Snapshot + Push 恢复，仍由 HTTP Event Read 等独立能力承担。
+- `P(t)` 只限制 Snapshot 当前投影，不过滤 Event status Push。
+
+## C2. 同一 Persona sequence
+
+- ADR-002 Addendum 的内部 notification sequence 与 ADR-003 外部 Event status sequence 是同一逻辑 Persona-local sequence。
+- 不建立第二条内部或 WebSocket sequence。
+- Snapshot watermark 使用同一 sequence。
+- 内部 at-least-once 不改变外部 Push best-effort。
+- 不暴露 Outbox ID 作为协议 sequence。
+
+## C3. 订阅边界与 Snapshot
+
+- 内部通知订阅先于 Snapshot 生效。
+- `S` 是订阅激活的线性化边界上的 sequence 高水位。
+- `H` 是 Snapshot 一致读取边界上的 Persona Event status sequence 高水位。
+- 必须满足 `S ≤ H`。
+- 订阅注册、`S` 读取和 cursor 初始化具有原子性；无法证明时失败并重试，不使用近似值。
+- Snapshot 所有页面共享同一读取边界、同一 `snapshotId` 和同一 `P(H)`。
+- `(S, H]` 区间内、属于 `P(H)` 的当前状态由 Snapshot 覆盖；不属于 `P(H)` 的状态不构成 Snapshot/Push 的恢复义务。
+- `sequence > H` 的 Event status Push 进入后续处理。
+- 在 `P(H)` 内不存在订阅与 Snapshot 之间的永久通知空隙。
+
+## C4. 连续 Event status Push、Snapshot 校准与 Pull 边界
+
+### C4.1 方案 A 的范围
+
+- 每个 Persona 使用同一条连续、单调、不复用的 Event status sequence。
+- 每次实际提交新的 Event 最终状态变更，按 ADR-002 / ADR-003 分配 sequence。
+- sequence 不按 Snapshot 投影、订阅者、Event 或窗口重新分配。
+- 同一 Persona 固定订阅范围内，外部 Event status Push 覆盖该 Persona 的全部已提交 Event 最终状态通知。
+- `P(t)` 不得作为 Event status Push 的过滤条件。
+- 不得因为 Event 不在当前 Snapshot 有限终态窗口内而故意省略其 Event status Push。
+- 不得引入第二条投影 sequence、过滤专用 sequence 或人为跳号。
+- 同一 Persona 的不同 Event status sequence 必须严格递增；不得有 intentional gaps。
+- 同一 sequence 的重复投递允许出现；重复通知使用原 sequence，不分配新 sequence，不推进 sequence，不构成新的序列前进。
+- 客户端按 `(personaId, sequence)` 幂等；较小 sequence 不得在较大 sequence 已发送后重新出现，造成发送顺序倒退。
+- 每次成功 Snapshot / 完整 Pull 校准，为对应 Persona 建立新的 Event status watermark `H`。
+- `sequence ≤ H` 属于该次校准边界之前的通知，不要求逐条历史重放；成功应用后可以丢弃已被该边界吸收的 pending。
+- `sequence > H` 属于该次校准边界之后的实时 Push 处理范围；固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理，不受 `P(t)` 过滤。
+- 后续成功校准建立新的 `H` 时，按新边界重新切换。
+
+### C4.2 连续性与外部 best-effort
+
+- **分配连续**：已提交 Event 最终状态变更获得连续 Persona-local sequence；不同 sequence 首次出现严格递增；同一 sequence 的重复投递不分配新 sequence。
+- **发送顺序连续**：服务端在连接可用时按 Persona sequence 发送；不同 sequence 首次发送严格递增，不因投影过滤制造空洞；同一 sequence 的重复不构成新的序列前进，也不得使发送序列回退。
+- **外部送达 best-effort**：网络、断线、慢客户端、连接关闭仍可能使 Push 丢失。
+- 客户端看到不同 sequence 的 gap 时必须视为可能存在通知丢失，并按 ADR-003 执行 Persona 局部 gap recovery；同一 sequence 的重复不是 gap。
+- sequence gap 不能解释成“Event 因不属于 `P(t)` 而被故意省略”。
+- 不承诺外部 Push at-least-once；“连续 Push”不等于“每个 Push 必然送达”。
+
+### C4.3 成功校准的边界
+
+一次成功校准必须同时满足：
+
+1. 返回声明校准范围内权威、完整的当前 Event 投影 `P(H)`；
+2. 提供可识别的一致读取边界；
+3. 该边界同时提供对应 Persona 的 Event status sequence watermark `H`，以及 C6 定义的投影成员边界/版本/失效标识；
+4. `H` 与投影边界来自同一 Snapshot/Pull 读取边界；
+5. `P(H)` 可被确定，不是部分查询结果的拼接；
+6. 客户端能够原子替换或等效应用；
+7. 应用完成后，Event status pending Push 按每个 Persona 的 `H` 处理，投影成员变化按 C6 边界处理；
+8. 只有被新 Snapshot 或新的对应边界证明已覆盖/取代的状态或消息，才允许丢弃。
+
+缺少 Event status `H` 或缺少 C6 投影边界，均不构成完整投影校准。
+
+### C4.4 Pending Event status Push 的 watermark 规则
+
+对每个 Persona，`H` 是本次成功 Snapshot / 完整 Pull 校准建立的新边界；后续成功校准会用新的 `H` 替换旧边界。`sequence ≤ H` 是校准边界之前的通知，`sequence > H` 是当前实时 Push 范围。
+
+| pending Event status Push | 处理规则 |
+|---|---|
+| `sequence ≤ H` | 新 Snapshot 已建立至 H 的同步边界；原子应用成功后，可以丢弃这些旧 pending 状态通知 |
+| `sequence = H + 1` | 必须保留并首先处理 |
+| `sequence > H + 1` | 必须保留，按 Persona sequence 顺序处理；不得跳过中间 sequence |
+| 不属于当前 `P(t)` 的 Event status Push | 仍然属于 Persona Push 流，不得因投影过滤而省略 |
+
+补充：
+
+- `sequence ≤ H` 可以丢弃，不代表 Snapshot 逐条重放或包含这些历史通知；
+- Snapshot 只保证其声明的 `P(H)` 当前投影，历史转换仍不保证重放；
+- Snapshot 原子应用成功之前不得清空 pending；失败时不得部分替换投影或丢弃 pending；
+- 多 Persona 分别使用各自的 `H`；
+- `sequence > H` 必须保留完整通知流的顺序；发现缺口时暂停该 Persona 后续应用并按 ADR-003 局部恢复；
+- 不得用 `P(t)` 过滤 `sequence > H` 的通知；
+- 当前 `H` 之后，固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理；
+- 后续成功校准建立新的 `H` 时，按新边界重新切换。
+
+### C4.5 不属于 P(t) 的 Event status Push
+
+- Event 不属于当前 `P(t)`，不影响其最终状态通知仍然属于 Persona Push 流。
+- 对 `sequence > H` 的当前实时处理范围，P(t) 仍不是过滤条件；不能因为 Event 不在有限 Snapshot 窗口内而省略其 Event status Push。
+- 该通知仍占用原有 Persona sequence，参与严格顺序和 gap 检测。
+- 收到这类通知不代表 Event 自动成为当前 `P(t)` 的成员。
+- 客户端不得仅因为收到 Event status Push，就绕过 Snapshot scope / C6 规则将范围外 Event 自动加入当前投影。
+- Event 是否属于当前投影仍由 `P(t)` 的 Snapshot 投影语义和 C6 成员变化机制决定。
+- 当前投影之外的历史查询仍由 HTTP Event Read 等独立能力承担。
+
+### C4.6 Snapshot 有限投影与 Push 完整流
+
+- `P(H)` 包含订阅 Persona 范围内全部活动 Event；
+- `P(H)` 包含声明的有限终态窗口；
+- 窗口外历史不属于当前 Snapshot 投影；
+- Snapshot 是当前状态投影，不是完整历史状态转换记录；
+- Snapshot watermark `H` 是该 Persona 在一致读取边界上的 sequence 高水位，不是 Snapshot 行中最大 sequence；
+- **Snapshot 有限，不代表 Event status Push 也有限或被窗口过滤。**
+- Event status Push 的完整性范围是固定 Persona 订阅范围内的全部已提交最终状态通知，由订阅范围决定，不由 `P(t)` 决定。
+- 每次成功 Snapshot / 完整 Pull 校准建立新的 `H`；`sequence ≤ H` 是该校准边界之前，`sequence > H` 是实时 Push 范围。
+- 当前 `H` 之后，固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理；后续成功校准建立新的 `H` 时重新切换。
+
+### C4.7 Event status 与 C6 投影成员变化分离
+
+- Event status `H` 只判断 Event status 通知在 Snapshot 边界前后的关系。
+- C6 投影版本/epoch/失效边界负责判断投影成员变化是否已覆盖或取代。
+- 不得用 Event status sequence 判断投影移除消息是否过时。
+- 不得将投影移除伪装成 Event status 通知。
+- 完整 Snapshot / Pull 校准仍必须同时具有 Event status `H` 和 C6 投影成员边界，且两者来自同一读取边界。
+- 投影成员变化消息仍按 C6 的丢失检测与恢复机制处理。
+
+### C4.8 Pull 的成功校准资格
+
+只有满足以下条件的 Pull，才可以使对应投影范围重新获得 C4 的收敛保证：
+
+1. 返回该校准范围内权威、完整的当前 Event 投影 `P(H)`；
+2. 明确提供对应 Persona 的 Event status sequence watermark `H`；
+3. 明确提供 C6 定义的投影成员边界/版本/失效标识；
+4. `H` 与投影边界来自同一个一致读取边界，不能分别来自不同 Pull/不同时刻；
+5. 返回的数据能够确定完整投影范围 `P(H)`；
+6. 客户端能够原子替换或等效应用，不能拼接不同时刻的部分结果；
+7. 应用成功后，Event status pending Push 按每个 Persona 的 `H` 处理；投影成员变化消息按 C6 边界处理；
+8. 旧 Snapshot、旧 Event status pending Push、旧投影变化消息或旧投影状态，只能在证明已被新对应边界覆盖或取代后丢弃。
+
+缺少 Event status `H` 的 Pull 不能证明 Event status 当前投影完整；缺少 C6 投影边界的 Pull 不能证明投影成员完整；二者均不构成完整投影校准。只有同时具备 `H` 和 C6 边界，且完整覆盖 `P(H)`、可原子应用，才是完整投影校准。
+
+### C4.9 Push 的限制与不承诺
+
+- Push 是连接期间 best effort，不是无条件可靠交付；
+- 内部 Dispatcher / 通知分发到达 WebSocket 发送层的顺序可能乱序；
+- WebSocket 发送层必须按每 Persona 的 Event status sequence 重排；不同 sequence 首次发送严格递增，同一 sequence 的重复允许出现；
+- 存在不同 sequence 的缺口时，不得发送更大的 sequence 越过尚未处理的较小 sequence；应暂停该 Persona 后续发送并执行 ADR-003 定义的局部恢复；
+- 外部 Push 仍可能丢失、重复或延迟；重复通知使用原 sequence，不分配新 sequence，不推进 sequence；客户端必须按 `(personaId, sequence)` 幂等；
+- 重复通知不得使发送序列回退；较小 sequence 不得在较大 sequence 已发送后重新出现；
+- 外部 best-effort 不改变服务端必须遵守的 Persona 内发送顺序；
+- 客户端不能仅凭“连接仍然存在”或“没有收到错误”推断状态已完整；
+- Push 丢失后，在完成下一次成功校准前没有收敛保证；
+- 不能把“最终会通过 Push 补齐”写成无条件承诺；
+- 不能把 best-effort Push 描述成 at-least-once 外部交付；
+- 不能承诺断线期间 Push 完整送达；
+- 不能承诺每个 Event 的每一次状态转换都被观察；
+- 不能承诺完整历史状态转换重放；
+- 不能以 Push 历史替代 Snapshot、Pull 或 HTTP Event Read；
+- 不能把局部 Pull 宣告为整个 Persona 投影校准；
+- 不能把投影移除消息的外部投递写成 at-least-once。
+
+`P(t)` 之外的历史由 HTTP Event Read 等独立能力承担；Snapshot + Push 不是全量 Event 状态恢复，也不是完整历史转换重放。
+
+## C6. 动态投影成员变化、丢失检测与恢复
+
+- 投影成员移入、移出是独立于 Event status 的投影语义。
+- Event 离开 `P(t)` 必须有可观察语义：显式移除/tombstone，或投影失效/重新 Snapshot。
+- 不得把投影移除伪装成 Event 删除或新的 Event status。
+- 不得要求客户端仅凭“没有再收到 Push”推断 Event 已离开投影。
+- 投影变化必须有丢失检测与恢复机制；版本/epoch/失效边界独立于 Event status sequence。
+- 客户端检测到版本跳变、边界不一致或预期移除缺失时，标记投影未校准，重新 Snapshot / Pull，原子替换旧投影。
+- Event status `H` 不能单独判断投影成员变化消息是否过时；完整 Pull 必须同时提供 `H` 与 C6 边界。
+- 不保证投影移除消息外部 at-least-once；具体字段和消息结构留待后续协议设计。
+
+## C7. 原有决策不变
+
+本 Clarification 不改变 ADR-003 已接受的：
+
+- Hybrid = Snapshot + Push + Pull；
+- `soul.ws.v2` 承载 Hybrid；
+- `soul.ws.v1` 保持 status-only Pull；
+- 外部 Push 连接期间 best-effort；
+- 断线重连重新获取权威 Snapshot；
+- Pull 用于查询、校准和恢复；
+- ADR-002 内部通知与 Outbox 方向。
+
+**本 Clarification 是已确认语义的正式记录；不代表 WebSocket Push、Event Snapshot 或 Outbox 已实现或验收。**

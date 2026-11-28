@@ -202,3 +202,106 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - `apps/soul-daemon/test/api-ws.test.ts` L579。
 
 **本 ADR 只记录已接受的内部通知方向；不代表 Outbox、通知分发器、WebSocket push 或任何实现已完成。**
+
+---
+
+# Addendum A — Event 状态通知的订阅、顺序与失败语义
+
+- **状态**：Accepted Addendum — Owner-confirmed 2026-11-28；实现未开始
+- **归属**：ADR-002 Addendum；不重写、不删除 ADR-002 的 D1–D10 与原有 Accepted 记录
+- **关联**：ADR-003 Clarification、CA-OPEN-01 P2、E0.2-FROZEN
+- **说明**：本 Addendum 只补充订阅初始化、sequence、ACK、DLQ、禁用与容量语义；不授权 Outbox、Dispatcher 或 Subscriber 实现。F1/F2-R retention 仍未决。
+
+## A.1 订阅初始化与范围（A1 / A2）
+
+- 新订阅者注册时，对每个显式选择的 Persona 读取当前 Event status sequence 高水位 `S`。
+- 新订阅者的 Persona cursor 初始化为 `S`；不默认回放 `S` 之前的历史通知。
+- Persona 必须显式加入订阅范围；新建 Persona 不会自动扩大已有订阅。
+- 注册、cursor 初始化和高水位读取必须位于同一个原子写事务或等效串行化边界。
+- 新订阅注册与既有订阅重新启用是不同操作；不得用重新注册隐式重置已有 cursor。
+- `registrationId` 仅是可选的实现幂等建议，不是已批准的协议字段或必需 API 字段。若实现采用，同一 ID 的重试应返回既有注册状态，不能创建第二个订阅者。
+- 注册失败不得留下订阅者或 cursor 的部分状态。
+
+## A.2 Lease 与消费者副作用（B1）
+
+- lease / claim 只控制通知认领与 ACK 权限。
+- lease 过期不能证明旧消费者代码已停止。
+- 旧 generation 不得 ACK 或推进 cursor。
+- 旧执行仍可能产生外部副作用。
+- 消费者应按 `(subscriberId, personaId, sequence)` 幂等，或使用适当的 fencing token。
+- 不承诺 exactly-once；不承诺 lease 能撤销已经发生或仍在发生的外部副作用。
+
+## A.3 ACK 与 cursor（D1）
+
+- 每个 `(subscriberId, personaId)` 独立维护连续 cursor。
+- cursor 表示最后连续完成并 ACK 的 sequence，不是最后认领或最后投递。
+- 只有连续完成的 sequence 才能推进 cursor；后续完成不能越过前面的未完成 sequence。
+- 重复投递必须幂等；重复 ACK 不倒退 cursor。
+- 旧 lease generation 的 ACK 无效。
+- ACK、lease 释放与 cursor 更新必须在同一事务中完成。
+- 不使用允许越过缺口的 completed-set 语义。
+
+## A.4 DLQ 与人工 Skip（D2）
+
+- 永久失败进入 DLQ。
+- 对应 subscriber × Persona 的后续 sequence 暂停，不得越过失败项。
+- 其他 subscriber 和其他 Persona 继续独立推进。
+- Skip 必须显式授权并留下审计记录，至少包括 actor、reason、time、subscriber、Persona、sequence 和原状态。
+- Skip 推进 cursor，并留下可审计的序列缺口。
+- Skip 明确放弃该 sequence 的 at-least-once 交付义务。
+- 不得因清理、离线、超时或重试次数自动 skip。
+- DLQ 记录与通知记录保留到明确处置；DLQ 不是 delivered。
+
+## A.5 Sequence 与通知事务（E1 / E2）
+
+- 内部通知携带 Persona-local sequence。
+- 该 sequence 与 ADR-003 外部 WebSocket 使用同一逻辑 sequence。
+- 不另建内部独立 sequence；不暴露 Outbox ID 作为协议 sequence。
+- 每次实际提交的新 Event 最终状态变更分配一条 sequence。
+- `received` 等事务内中间状态不单独分配；同一 Event 后续新的实际最终状态变化可以产生新 sequence。
+- Event 状态、sequence 和 Outbox 记录必须位于同一原子提交边界。
+- 事务回滚不消耗已提交 sequence。
+- 重复请求、CAS miss、无状态变化、重复投递不产生新 sequence。
+- 不得将“每次状态变更”扩大为“每次写入尝试”。
+
+## A.6 禁用与长期离线（F1 / F2）
+
+- 禁用订阅者保留 cursor。
+- 禁用不是 skip；不自动取消历史交付义务。
+- 长期离线达到配置阈值后，可以禁用并留下审计记录；阈值未定值。
+- 重新启用不得悄悄把旧 cursor 重置为当前高水位；必须明确恢复行为。
+- 禁用期间是否保留全部通知记录、以及重新启用时能否从旧 cursor 追赶，仍由 F1/F2-R 决定。
+
+### F1/F2-R — Open（未决）
+
+本 Addendum 保留以下三种 retention 语义，尚未由 Owner 选择：
+
+1. **全部保留**：禁用期间保留相关通知；重新启用可从旧 cursor 追赶；数据库可能持续增长。
+2. **有界保留**：超过保留期后清理通知；重新启用若 cursor 已落后，必须明确报告 gap，并通过 Snapshot/人工处理恢复。
+3. **禁用即转为新的高水位**：会改变 F1 的“保留 cursor”语义，不应在未获批准时采用。
+
+“保留 cursor”不等于“通知记录一定永久保留”；“长期离线禁用”也不等于自动放弃通知义务。F1/F2-R 未决前，不得把任一方案写成已接受实现。
+
+## A.7 Outbox 容量与提交语义（G1）
+
+- Outbox 不允许静默丢失已承诺的通知。
+- Event 状态、sequence 和 Outbox 记录必须处于同一原子提交边界。
+- Outbox 达到硬容量上限、导致原子持久化无法完成时，Event 状态、sequence、Outbox 整个相关事务失败并回滚。
+- 这是**提交前失败**，不是已提交 Event 被订阅者失败回滚。
+- 一旦 Event 状态成功提交，后续 Dispatcher、Subscriber 或 Consumer 失败不得回滚 Event；继续遵守 ADR-002 原 D9。
+- 必须产生可观测告警；空间恢复后允许重试。
+- 容量、告警阈值和运维处置仍是实现/运维配置。
+- 该策略以 Event 写入可用性换取不静默丢失通知；这是明确代价，不是无成本的可靠性增强。
+
+## A.8 原有约束保持
+
+本 Addendum 不削弱 ADR-002 原有约束：
+
+- 已提交最终 Event 状态才通知；
+- 内部 at-least-once；
+- 消费者幂等；
+- Persona 内顺序优先；
+- 订阅者失败不回滚已提交 Event；
+- 一个订阅者失败不得阻塞其他订阅者。
+
+**本 Addendum 是已确认语义的正式记录；不代表 Outbox、Dispatcher、Subscriber 已经实现或验收。F1/F2-R 仍未决。**
