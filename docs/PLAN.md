@@ -381,9 +381,11 @@ Studio 最小页面、CLI 健康检查、单实例锁。
 
 ### P2 事件接入与 Adapter SDK
 
-交付：Stimulus Schema、事件接入、事件生命周期、Adapter SDK、CLI Adapter、Mock Adapter。
+交付：Stimulus Schema、事件接入、事件生命周期、Adapter SDK、CLI Adapter、Mock Adapter；基于 ADR-002 的内部 Event 状态通知机制；基于 ADR-003 的 `soul.ws.v2` WebSocket Hybrid 状态同步（Snapshot + Push + Pull）。
 
-通过标准：外部事件能进入 Daemon 并关联正确 Persona；WS 实时推送事件状态；不可信来源拿不到权限。
+通过标准：外部事件能进入 Daemon 并关联正确 Persona；WebSocket v2 能在权威 Snapshot 之后推送已提交 Event 状态，并支持断线重连后的 Snapshot 校准；不可信来源拿不到权限。
+
+**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准，但对应实现尚未开始：内部通知、Outbox、Dispatcher、Event Snapshot、WebSocket v2 和 Push 均未实现。当前 `soul.ws.v1` 仍只有 status-only Snapshot/Pull；不得把架构批准写成 P2 完成或功能已交付。
 
 ### P3 记忆网络
 

@@ -768,10 +768,15 @@ Read Snapshot（事务外，含 version/epoch）
     → 权限校验（域 / persona / 字段）
     → 版本与 epoch 校验
     → 冲突合并或要求重算
-    → 短事务 Commit（单写入者）
-    → 派生索引刷新（FTS / 向量）
-    → 广播（WebSocket）
+    → 短事务 Commit（单写入者；权威 Event 状态 + 同一可靠性边界内的内部 Event 状态通知记录，ADR-002 方向；Outbox 类，未实现）
+    → 派生索引刷新（FTS / 向量，目标）
+    → 事务提交后内部通知分发（未实现）
+    → WebSocket v2 消费者将已提交通知映射为 Push（目标；未实现）
 ```
+
+**通知与外部投影边界：** 权威 Event 状态事务提交与同一可靠性边界内的内部通知记录构成一个提交边界；只有提交成功后才允许分发。外部 WebSocket v2 只是内部通知的消费者之一，不得把连接、客户端或网络背压反向塞入 Persistence 写事务。外部 Push 是连接期间 best effort，不能与内部通知的 at-least-once 混同。其他消费者可以独立订阅同一内部通知，不依赖 WebSocket。
+
+当前 P1 **没有** Outbox 表、Dispatcher、Event Snapshot 或 WebSocket v2；上图中的通知/分发/Hybrid 投影是已批准目标，不是已交付能力。
 
 写事务尽量短；不得在事务内调用模型、网络或文件 IO。
 高频激活**不写盘**：活跃子图在内存迭代，批量快照。

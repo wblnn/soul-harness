@@ -1,12 +1,13 @@
 # ADR-003 — CA-OPEN-15 WebSocket 状态同步（Hybrid）
 
-- **状态**：Proposed — Awaiting Owner Review
+- **状态**：Accepted（Owner 已批准协议方向；具体实现未开始）
+- **批准记录**：PR #28 已由项目所有者合并；Owner Review 完成。协议方向已批准，不代表实现、验收或 CA-OPEN-15 关闭。
 - **日期**：2026-11-28
 - **决策者**：wblnn（项目所有者）
 - **关联**：CA-OPEN-15 · CA-OPEN-01 P2 / ADR-002 · SH-009 · 冻结 Cognitive Architecture R1.5
 - **基线**：`364f54f124c890ce6fc742c2c2f2af4d838a99d7`
 - **修订**：R1.3 — 落地 Owner 协议决策、`eventSnapshot` 可配置边界、1011/1013 统一与 Persona 局部恢复
-- **说明**：本 ADR 记录 Owner 已确认的 Hybrid 方向，并提出外部协议建议。除明确标记为 Owner-confirmed 的内容外，其余均为 E1 recommendation，等待 Owner 审阅。
+- **说明**：本 ADR 记录 Owner 已批准并合并的 Hybrid 方向；除明确标记为 Owner-confirmed 的内容外，仍保留 E1 recommendation 与实现设计的区别。具体实现尚未开始。
 
 ---
 
@@ -642,4 +643,4 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - `apps/soul-daemon/src/api/daemon-api.ts` L66–L77、L196
 - `apps/soul-daemon/test/api-ws.test.ts` L407–L423、L523–L598、L844–L900
 
-**本 ADR 是 Proposed 草案；不代表 Hybrid 已实现，不代表 CA-OPEN-15 已关闭，也不授权 WebSocket Push 或 Outbox 实现。**
+**本 ADR 已获 Owner 批准（Accepted）；不代表 Hybrid 已实现或已验收，不代表 CA-OPEN-15 已关闭，也不授权 WebSocket Push 或 Outbox 实现。**

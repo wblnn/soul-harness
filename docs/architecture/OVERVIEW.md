@@ -121,13 +121,15 @@ Soul Harness 是一个**独立常驻的认知运行时**：人格身份、主观
 | 服务 | 默认地址 | 说明 |
 |---|---|---|
 | Daemon HTTP API | `127.0.0.1:18700` | 仅 loopback，本地令牌鉴权，协议版本协商 |
-| Daemon WebSocket | 同端口 | 首帧鉴权的状态快照通道（pull），不是事件推送 |
+| Daemon WebSocket | 同端口 | 当前 v1：首帧鉴权的状态快照 pull；已批准目标 v2：Snapshot + Push + Pull（未实现） |
 | Studio 开发服务器 | `127.0.0.1:18701` | 仅开发期；生产由 Daemon 托管静态资源 |
 
 必须：只监听 loopback、校验令牌与来源、严格 CORS、限制请求体大小、管理操作单独鉴权。
 **不得**把 Host/Origin 简单校验当成认证。
 
 **当前实现（SH-009 E1–E4、E5.P0、E5A）**：Daemon 在 `127.0.0.1:18700` 同时提供 HTTP 与 WebSocket。管理路由要求 Bearer Token，Health `live` / `ready` 为匿名最小端点；Host 精确匹配 `127.0.0.1:18700`，Origin 精确允许 Studio 开发源 `http://127.0.0.1:18701` 与同源 `http://127.0.0.1:18700`；无 Cookie Token、URL query Token 或 Token bootstrap。API 是管理与状态查询接口，不是外部 Stimulus transport；不存在 `POST /v1/stimuli`。Scheduler Handler Map 为空，不派发任务。
+
+**WebSocket 目标协议（已批准，未实现）**：ADR-003 接受 Hybrid = Snapshot + Push + Pull。`soul.ws.v2` 承载该协议；认证后取得权威初始 Snapshot，服务端 Push 已提交的 Event 状态通知，客户端保留 Pull 用于查询、校准和恢复；重连后重新获取 Snapshot，不保证断线期间 Push 完整送达。Event Snapshot 只覆盖活动 Event + 有限终态窗口，窗口外历史由 HTTP Event Read 承担。v1 继续是 status-only pull，不新增 Push。当前 v2、Event Snapshot、Push 和内部通知消费者均未实现。
 
 ## 9. 当前实现状态
 
