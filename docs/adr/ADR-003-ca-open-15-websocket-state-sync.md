@@ -145,12 +145,13 @@ Owner 需要确认默认范围和是否接受 Session filter 暂缓。
 - 每 Persona `watermark`：该快照边界对应的 sequence 高水位；
 - 每 Persona `scope`：该快照覆盖的投影范围；
 - `scope.complete`：该 Persona 声明范围内是否完整包含；
-- `scope.olderTerminalOmitted`：是否排除了更老的终态历史。
+- `scope.olderTerminalOmitted`：是否排除了更老的终态历史；
+- `scope` 必须表达本次**实际生效的时间 cutoff 和数量边界**（精确字段名/编码待实现）；硬资源上限导致窗口缩小时，必须反映缩小后的实际边界。
 
 **Owner-confirmed：Event Snapshot 范围为活动 Event + 有限终态窗口。**
 
 - 活动 Event 指当前未终态的 Event；
-- 终态窗口按时间或数量有界，具体窗口值由可配置项决定；
+- 终态窗口**同时受时间边界和数量边界约束**；两项同时适用，任一限制先达到时即停止继续纳入更旧的终态 Event；具体值由可配置项决定；
 - 不返回正文、摘要、Archive 内容；
 - 不承诺恢复历史状态转换；只表达当前状态；
 - 超出窗口的终态历史通过 HTTP Event Read 查询。
@@ -341,6 +342,7 @@ Owner 需要确认默认范围和是否接受 Session filter 暂缓。
 - 不新增独立 Push 队列；
 - 首版不对同 Event 状态做静默合并；如需合并，必须保留最终状态并明确 sequence，不能丢失可观察状态；
 - Snapshot 暂存与持续 Push 共用同一有界出站路径；不能因为 Snapshot 页大而绕过上限；
+- `maxPendingPushMessages` / `maxPendingPushBytes` 是 staging 阶段的更严格子限制，不是额外叠加的独立队列预算，也不得扩大连接级 64 条 / 1 MiB 总预算；
 - 具体消息速率/告警阈值属于实现。
 
 ### 4.11 Subscription changes
@@ -461,7 +463,7 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 
 1. 活动 Event 不受终态窗口限制，必须完整纳入声明范围；
 2. 终态窗口同时受数量和时间限制；达到任一限制即不再纳入更老记录；
-3. `scope` 必须描述本次实际生效的窗口边界，不能只给一个含糊的 `olderTerminalOmitted` 布尔值而不说明范围；
+3. `scope` 必须描述本次实际生效的时间 cutoff 和数量边界，不能只给一个含糊的 `olderTerminalOmitted` 布尔值而不说明范围；若硬资源上限导致窗口缩小，必须反映缩小后的实际范围，不能宣称原定窗口完整；
 4. `scope.complete=true` 表示声明范围内完整，不表示包含全部历史 Event；
 5. 窗口外历史被排除不等于 Snapshot 不完整；
 6. 配置调整不改变已经开始的 Snapshot：同一个 `snapshotId` 的所有分页必须使用同一配置快照、同一读取边界和同一 scope；
@@ -471,15 +473,16 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 
 - 活动 Event 超出 `maxItemsPerSnapshot` / `maxBytesPerSnapshot` 时，不得静默缩小活动 Event 范围后仍返回 `scope.complete=true`；必须返回明确的不可完成结果（例如 `snapshot_too_large`，精确字段待实现）；
 - 客户端不得用不完整 Snapshot 替换当前可信投影；
-- 终态窗口可因硬上限收缩，但必须反映在本次 `scope` 中，并保持活动 Event 完整；
+- 终态窗口可因硬上限收缩，但必须把收缩后的**实际时间 cutoff 和数量边界**反映在本次 `scope` 中，并保持活动 Event 完整；
 - 不允许通过静默缩小活动 Event 范围规避资源上限。
 
 **暂存队列与既有出站队列：**
 
 - Snapshot 暂存和持续 Push 都必须有界；
 - 不引入无界的第二条 Push 队列；
-- 如果存在独立暂存缓冲区，必须从现有连接级 64 条 / 1 MiB 总预算中扣除，或明确其独立但同样有界的预算；
-- 可配置的暂存上限不得绕过连接级硬上限；
+- **每条连接共享现有 64 条 / 1 MiB outbound 预算**；Snapshot staging 与持续 Push 共用该预算，不设独立追加预算；
+- `maxPendingPushMessages` / `maxPendingPushBytes` 是 staging 阶段的**更严格子限制**，不是额外叠加的独立队列预算；其值不得超过连接级预算；
+- 不得因为 staging 子限制而扩大连接总预算；
 - 暂存缓冲区或出站队列容量溢出属于 backpressure，使用 1013 `slow_client`；
 - 不能把普通容量溢出描述成 1011 内部错误。
 
@@ -588,11 +591,11 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 4. `snapshotId` 的生成、持久化和分页读取边界；
 5. `pull` 的精确请求字段、`personaIds` 局部恢复的最终结构和分页上限；
 6. 订阅默认范围的最终策略，以及 Session filter 是否/如何以后引入；
-7. `scope` 的精确 wire 字段结构；
+7. `scope` 中实际时间 cutoff / 数量边界的具体 wire 字段结构和编码；
 8. `stale_snapshot` 的精确消息字段和错误编码；
 9. Snapshot 单页大小、总条数和字节硬上限的具体数值；
 10. `soul.ws.v2` 的部署顺序、v1 支持期限和迁移责任人/阶段；
-11. 服务端暂存队列与现有 64/1MiB 队列的具体预算关系（可共用或独立但必须有界）；
+11. `maxPendingPushMessages` / `maxPendingPushBytes` 的具体数值，以及共享连接级 64/1MiB 预算的实现细节；
 12. `1011 internal_error` 的精确消息/close 编码，以及 `snapshot_too_large` 等资源失败的应用层表示；
 13. 客户端 per-Persona 状态机、staging/pending 数据结构和持久化/恢复策略。
 
