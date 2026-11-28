@@ -5,6 +5,7 @@
 - **决策者**：wblnn（项目所有者）
 - **关联**：CA-OPEN-15 · CA-OPEN-01 P2 / ADR-002 · SH-009 · 冻结 Cognitive Architecture R1.5
 - **基线**：`364f54f124c890ce6fc742c2c2f2af4d838a99d7`
+- **修订**：R1.1 — 明确 Snapshot/Push 原子衔接、分页合并、sequence 语义与 Event Snapshot 权威范围
 - **说明**：本 ADR 记录 Owner 已确认的 Hybrid 方向，并提出外部协议建议。除明确标记为 Owner-confirmed 的内容外，其余均为 E1 recommendation，等待 Owner 审阅。
 
 ---
@@ -93,9 +94,9 @@ CA-OPEN-15 要解决的是：已提交 Event / status 如何映射到 Daemon 外
 
 理由：
 
-- Hybrid 需要新的握手/订阅、Event snapshot、Push、cursor/revision 语义；
+- Hybrid 需要新的订阅、Event snapshot、Push、watermark 和恢复语义；
 - v1 当前只有 `hello` / `snapshot` / `shutting_down`，没有兼容的 push 容器；
-- 直接给 v1 增加消息类型会让旧客户端面对未知消息；当前客户端行为没有仓库内实现可证明“旧客户端会安全忽略”；
+- 直接给 v1 增加消息类型会让旧客户端面对未知消息；当前没有仓库内客户端实现可证明旧客户端会安全忽略；
 - 服务端可先同时支持 v1/v2，再让新客户端选择 v2，避免强制迁移。
 
 替代方案：
@@ -116,8 +117,7 @@ CA-OPEN-15 要解决的是：已提交 Event / status 如何映射到 Daemon 外
   "type": "auth",
   "token": "...",
   "subscription": {
-    "personaIds": ["psn_..."],
-    "sessionIds": ["ses_..."]
+    "personaIds": ["psn_..."]
   }
 }
 ```
@@ -125,36 +125,41 @@ CA-OPEN-15 要解决的是：已提交 Event / status 如何映射到 Daemon 外
 规则：
 
 - `subscription` 可选；缺省 = 当前 token 可访问的全部 Persona；
-- `personaIds` / `sessionIds` 只做**收窄**，不得扩大当前 token 的访问范围；
-- 当前 token 是全局管理 Token；本 ADR 不假设存在细粒度 Persona 权限系统，也不新增权限模型；
-- 一个连接一个订阅；首版不支持运行中动态改订阅，变更订阅应重连或由后续协议明确；
-- 非法 ID / 未授权范围：关闭连接，不发送数据；
-- `sessionIds` 是可选过滤；`null` session 的 Event 是否属于过滤范围必须明确，建议默认排除，除非显式允许。
+- `personaIds` 只能**收窄**，不得扩大当前 token 的访问范围；
+- 当前 token 是全局管理 Token；本 ADR 不假设细粒度 Persona 权限系统，也不新增权限模型；
+- 一个连接一个订阅；首版不支持运行中动态改订阅，变更订阅应重连；
+- 非法 ID / 未授权范围：关闭连接，不发送数据。
 
-Owner 需要确认默认范围和是否首版支持 session filter。
+**Session filter 推荐不进入首版。** 原因不是实现困难，而是它与 sequence 的“无空洞”语义冲突：如果按 Session 过滤但仍使用 Persona 级 sequence，客户端看到的跳号可能来自过滤而不是丢失，无法区分。当前也没有 Session 级权限模型。若以后需要 Session 过滤，必须另行定义过滤流序列或显式过滤标记，不能直接复用本 ADR 的 Persona sequence。
 
-### 4.3 Snapshot content
+Owner 需要确认默认范围和是否接受 Session filter 暂缓。
+
+### 4.3 Snapshot structure and authoritative scope
 
 **推荐：保留现有 `snapshot` 作为 Daemon StatusView；新增独立的 `event_snapshot` 消息，不把 Event 数据塞进 StatusView。**
 
-理由：
-
-- 当前 snapshot 是操作状态，混入 Event 行会破坏其现有小型、稳定的语义；
-- Event 数量可能大，必须有分页/边界；
-- 单独消息便于 v1 保持兼容、v2 客户端按需处理。
-
-建议 `event_snapshot` 语义：
+`event_snapshot` 语义：
 
 - `snapshotId`：本次快照的不透明边界标识；不是 Outbox ID，也不是数据库主键；
-- `events`：当前已提交 Event 的当前状态行（最小字段至少包含 `personaId`、`eventId`、`status`、`statusReason`，可包含 `sessionId` 和 `sequence`）；
+- `events`：当前 Event 的当前状态行，至少包含 `personaId`、`eventId`、`status`、`statusReason`，可包含 `sessionId` 和 `sequence`；
 - `cursor` / `hasMore`：分页；每页有界；
-- 每个 Persona 的 `watermark` / `sequence`：该快照覆盖到的最后 Event 序列；
-- **权威范围**：仅对订阅范围内、该 `snapshotId` 读取边界上的“当前 Event 状态”权威；不声称恢复历史状态转换或无限期历史；
-- 历史/分页查询仍可使用 HTTP Event Read；WS snapshot 不应变成无限全量历史。
+- 每 Persona `watermark`：该快照边界对应的 sequence 高水位；
+- `scope` / `truncated`：声明本次快照覆盖的范围，以及是否有意省略了更老的终态事件。
 
-**Event Snapshot 的范围建议：** 订阅范围内当前 Event 行，按 Persona + Event 稳定排序，分页返回；不返回正文、摘要、Archive 内容。是否包含所有终态历史、还是仅活动 + 有限终态窗口，必须由 Owner 明确；本 ADR 不暗示无界保留。
+**Event Snapshot 范围推荐：活动 Event + 有限终态窗口。**
 
-Snapshot 与 Push 的边界见 §4.5。
+- 活动 Event 指当前未终态的 Event；
+- 终态窗口按时间或数量有界，具体窗口值由 Owner/后续配置决定；
+- 不返回正文、摘要、Archive 内容；
+- 不承诺恢复历史状态转换；只表达当前状态；
+- 超出窗口的终态历史通过 HTTP Event Read 查询；
+- 若窗口截断，`truncated=true`，不能把该 Snapshot 描述成“所有 Event 状态的完整权威快照”。
+
+**权威范围：** 仅对 `snapshotId` 边界上、订阅范围内、`scope` 声明的当前 Event 状态权威；不对被窗口排除的终态历史权威，不对历史状态变化序列权威。
+
+**为什么不推荐所有当前 Event 行：** 可行且恢复能力更强，但 Event 表会持续增长；分页只能限制单条消息，不能限制总快照规模和首次同步时延。所有当前行可以作为 Owner 选择的备选，但必须明确其规模代价。
+
+**为什么不是 active-only：** 会丢失最近终态，断线恢复体验差，且 `truncated` 语义更频繁；推荐有限终态窗口作为折中。
 
 ### 4.4 Push message contract
 
@@ -176,33 +181,92 @@ Snapshot 与 Push 的边界见 §4.5。
 规则：
 
 - 字段来源为 ADR-002 的最小集合：`personaId`、`eventId`、`status`、`statusReason`；
-- `sequence` 是外部协议可识别的 Persona 内单调序列；不是 Outbox ID，不暴露内部 Schema；
+- `sequence` 是外部协议可识别的 Persona 内单调序列；不是 Outbox ID；
 - 不携带正文、摘要、模型内容、Archive 内容；
 - 一条消息一个 Event 状态（首版不要求批量）；
-- 同一状态重复可重发；客户端按 `(personaId, eventId, sequence)` 幂等；
+- 同一状态重复可重发；客户端按 `(personaId, sequence)` 幂等；
 - 客户端不得依赖 Outbox ID、内部通知 ID 或数据库行版本。
 
-Owner 需要确认：是否接受每 Persona `sequence` 作为外部契约，以及是否需要消息级 `snapshotId`。
+Owner 需要确认：是否接受每 Persona `sequence` 作为外部契约。
 
-### 4.5 Snapshot / Push synchronization
+### 4.5 Persona sequence semantics
 
-**推荐：`snapshotId` + 每 Persona `sequence` 边界。**
+**推荐：Per-Persona、单调、连续、提交时分配的 sequence；不采用全局 sequence，不采用按订阅/过滤分配的 sequence。**
 
-规则：
+定义：
 
-1. 初始 `event_snapshot` 的所有页面共享同一个 `snapshotId` 和每 Persona watermark；
-2. `sequence <= watermark` 的 Push 客户端必须忽略（重复或旧状态）；
-3. `sequence > watermark` 的 Push 可以应用；
-4. Snapshot 分页期间发生提交：该提交的序列应大于 watermark，后续 Push 可补；不得把未包含在 Snapshot 中的状态当作已覆盖；
-5. Pull 产生新的 `snapshotId`；客户端以新 snapshot 替换旧状态，而不是把新旧增量混合；
-6. Push 延迟/乱序：按 Persona sequence 处理；低于当前已应用 sequence 的消息忽略；缺口触发 Pull/Snapshot；
-7. 不要求全局顺序；不引入全局 revision 作为协议要求。
+1. **作用域**：每个 Persona 独立；不是全局，也不是 `(Persona, subscription)` 或 Session 级。
+2. **单调性**：同一 Persona 内严格递增；不同 Persona 之间没有顺序关系。
+3. **分配时机**：与 Event 最终状态的权威提交、Outbox 记录在同一事务中分配；只为“最终状态发生变化”的提交分配；事务内中间状态不分配。
+4. **与 Outbox 的关系**：可以使用内部 Outbox/Persona 计数器作为来源，但外部只暴露 sequence；Outbox ID/Schema 不进入协议。
+5. **重复**：同一 sequence 的重发是重复通知；客户端按 `(personaId, sequence)` 幂等，不再分配新 sequence。
+6. **空洞**：已提交且在订阅范围内的 Persona 流不应有 intentional gaps；若客户端看到 sequence 跳号，应视为可能丢失并触发 Snapshot 重同步。事务回滚不应消耗已提交的 sequence。
+7. **过滤**：首版只支持 Persona 过滤，且 sequence 覆盖该 Persona 的全部 Event 状态通知；因此不会因为 Session 过滤产生跳号。
+8. **快照 watermark**：Snapshot 的每 Persona `watermark` 是该边界的**sequence 高水位**，不是“快照中出现的最大行 sequence”；即使被终态窗口排除的通知没有出现在 Snapshot 行中，watermark 仍覆盖它们。
+9. **客户端重同步**：重复 sequence 可忽略；sequence 跳号或高于 watermark 的异常缺口触发 Pull/Snapshot；不把“没有看到某 Event”自动当成丢失。
 
-Open：`snapshotId` 如何生成、是否持久、分页期间读取边界如何实现，是实现设计；但 `snapshotId` / watermark 的**外部语义**属于协议契约。
+**如果未来加入 Session filter，不能直接沿用“无空洞”结论**；必须另行定义过滤流的 sequence 或显式过滤标记。这是本 ADR 暂缓 Session filter 的协议理由。
 
-### 4.6 Pull semantics
+### 4.6 Snapshot / Push coordination
 
-**推荐：v2 `pull` 触发一次新的、受订阅范围限制的快照刷新；可带 `cursor` 继续事件分页。**
+这是本修订的核心：**先订阅内部通知，再取 Snapshot；通知在快照完成前暂存。**
+
+#### 4.6.1 订阅顺序
+
+推荐顺序：
+
+1. 认证 + 订阅成功后，**先建立内部通知订阅**；
+2. 在订阅建立后，开始 Event Snapshot 的**单一一致读取边界**；
+3. Snapshot 分页完成前，通知进入每连接暂存队列；
+4. Snapshot 完成后，才释放/发送 Push；
+5. 客户端也暂存分页期间收到的 Push，最终按 watermark 合并。
+
+不能采用“Snapshot 完成后再订阅”：Snapshot 读取期间提交的 Event 在订阅建立前发生，会被永久漏掉。
+
+#### 4.6.2 Watermark 的确定
+
+- 每个 Persona 的 `watermark` = Snapshot 读取边界上该 Persona 的 **sequence 高水位**；
+- Snapshot 行可以带有较低 sequence（例如活动 Event 的最后状态），watermark 仍取高水位；
+- 读取边界必须一致：所有 `event_snapshot` 页面来自同一个 `snapshotId` 边界；
+- 任何在边界之后提交的 Event 必须得到大于 watermark 的 sequence，并在暂存队列中作为 Push 释放；
+- 任何在边界之前提交的 Event 已包含在 Snapshot 的当前状态中，或在 scope 明确排除时由 `truncated` 表达，不得再作为“未通知”处理。
+
+#### 4.6.3 并发提交与暂存
+
+- 订阅建立到 Snapshot 完成之间的通知全部进入暂存；不得先发 Push 再让 Snapshot 覆盖；
+- Snapshot 完成后，按 Persona/sequence 排序释放暂存通知；
+- `sequence <= watermark` 的通知丢弃（Snapshot 已覆盖或 scope 已声明）；
+- `sequence > watermark` 的通知发送给客户端；
+- 若暂存超过连接队列上限：关闭连接（slow_client 或 internal_error），客户端重连并重新取 Snapshot；不得发送部分 Snapshot 后再补一个无法保证完整的流。
+- 若内部通知订阅在 Snapshot 完成前失败：关闭连接，丢弃暂存；不得把不完整 Snapshot 当成成功。
+- 实现可以选择在 Snapshot 完成前不发任何 Push；这不是协议要求，但推荐服务端这样做。客户端仍需处理早到的 Push，见 §4.6.4。
+
+#### 4.6.4 分页 Snapshot 与并发 Push 的客户端规则
+
+场景：watermark 43，客户端收到 sequence 44 的 Push，然后收到包含该 Event 在 sequence 43 状态的 Snapshot 页面。
+
+推荐客户端状态机：
+
+1. **暂存 Snapshot 页面**，不把页面逐页合并到 live state；
+2. 分页期间收到的 Push 进入 **pending push**，也不直接覆盖 live state；
+3. 收到最后页后，校验 `snapshotId` 仍为当前；
+4. 原子地用完整 Snapshot 替换 live state，并设置每 Persona watermark；
+5. 按 sequence 顺序排出 pending push：`<= watermark` 丢弃，`> watermark` 应用；
+6. 若新 Snapshot 开始时旧的 staging 尚未完成，旧 staging 和旧 cursor 立即失效。
+
+这样，旧 Snapshot 页面不能覆盖 Push 44：页面 43 只进入 staging，Push 44 在 pending；最终先应用 Snapshot 43，再应用 44。若 Snapshot 已包含 44，watermark >=44，44 被丢弃。
+
+#### 4.6.5 新 Snapshot / 重复 Pull
+
+- 每次 Pull 产生新的 `snapshotId`；旧 `snapshotId` 的页面和 cursor 立即失效；
+- 服务端对旧 cursor 返回 `stale_snapshot`，不返回旧页；
+- 客户端收到新 `snapshotId` 时丢弃旧 staging/pending（或标记为旧连接）；
+- 重复 Pull 只保留最新 `snapshotId`；不得混用两个快照；
+- 旧 Snapshot 的 cursor 不得继续使用；客户端应重新从新 Snapshot 开始。
+
+### 4.7 Pull semantics
+
+**推荐：v2 `pull` 触发一次新的、受订阅范围限制的 Snapshot 刷新；可带 cursor 继续事件分页。**
 
 规则：
 
@@ -212,55 +276,54 @@ Open：`snapshotId` 如何生成、是否持久、分页期间读取边界如何
 - 每页有界；`hasMore` / `cursor` 明确；
 - 不能无界返回全部 Event；
 - HTTP Event Read 继续承担历史/深分页查询；WS Pull 面向当前状态校准；
-- Pull 与 Push 并发时，新 snapshot 的 watermark 生效；旧 Push 按 §4.5 忽略。
+- Pull 与 Push 并发时，新 snapshot 的 watermark 生效；旧 Push 按 §4.6 忽略；
+- 新 Pull 使旧 cursor 立即失效；返回 `stale_snapshot`。
 
 精确请求字段和是否允许 `personaIds` 在 Pull 上重复过滤，需要 Owner 确认；实现细节可留。
 
-### 4.7 Reconnect and gap recovery
+### 4.8 Reconnect and gap recovery
 
 **推荐：Reconnect = auth + subscription + new Snapshot；不做无限期 replay。**
 
 - 新连接必须重新认证；
-- 认证/订阅完成后，先发 `hello` + status snapshot + event snapshot（分页），再接收 Push；
-- 客户端以新 snapshot 替换本地状态；
+- 认证/订阅完成后，先建立内部通知订阅，再发 `hello` + status snapshot + event snapshot（分页），完成后释放 Push；
+- 客户端以新 Snapshot 替换本地状态；
 - 旧连接遗留的 Push 一律按新连接/新 snapshot 丢弃或按 watermark 忽略；
 - 不承诺断线期间 Push 完整；
-- 不提供无限期历史 replay；缺口通过新 snapshot 修复；
+- 不提供无限期历史 replay；缺口通过新 Snapshot 修复；
 - 是否提供有限 replay/window 是后续扩展，不是本 ADR 的首版承诺。
 
-### 4.8 External delivery guarantee
+### 4.9 External delivery guarantee
 
 **推荐：外部 Push 为“连接期间尽力推送”，不承诺断线期间送达；重复可能，客户端幂等；Snapshot 是最终校准。**
 
-理由：
-
 - ADR-002 的 at-least-once 是内部通知可靠性方向；外部 WS 连接有独立故障/背压/关闭；
-- 现有 WS 没有 ack/replay；强 at-least-once 外部保证会引入额外协议；
+- 现有 WS 没有 ack/replay；强外部 at-least-once 会引入额外协议；
 - Owner 已明确不假设断线 Push 完整；
 - 客户端重连 Snapshot 能恢复当前状态。
 
 Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还是要求外部 at-least-once/replay。
 
-### 4.9 Backpressure
+### 4.10 Backpressure
 
 **推荐：复用现有 64 条 / 1 MiB 出站队列；超限继续 1013 `slow_client` 关闭；不引入无界队列，不静默丢弃。**
 
 - 关闭后客户端通过 Reconnect + Snapshot 恢复；
 - 不新增独立 Push 队列；
-- 不在首版对同 Event 状态做静默合并；如需合并，必须保留最终状态并明确 sequence，不能丢失可观察状态；
+- 首版不对同 Event 状态做静默合并；如需合并，必须保留最终状态并明确 sequence，不能丢失可观察状态；
 - 具体消息速率/告警阈值属于实现。
 
-### 4.10 Subscription changes
+### 4.11 Subscription changes
 
 **推荐：首版一个连接一个固定订阅；不支持运行中动态更换订阅；变更通过重连。**
 
 理由：
 
-- 避免订阅变更与 snapshot/push 边界的额外竞态；
+- 避免订阅变更与 Snapshot/Push 边界的额外竞态；
 - 当前没有细粒度授权系统；
 - 后续可增加 `subscribe` 控制消息，但不在本 ADR 首版承诺。
 
-### 4.11 Errors and lifecycle
+### 4.12 Errors and lifecycle
 
 沿用现有 close 语义，并为 v2 新增明确结果：
 
@@ -272,15 +335,17 @@ Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还�
 | 内部通知订阅故障 | 建议新增 v2 `1011 internal_error` / `notification_unavailable`；v1 不受影响 |
 | 慢客户端 | 1013 `slow_client` |
 | 帧过大 | 1009 `frame_too_large` |
+| 旧 snapshot cursor | 1003 `stale_snapshot`（或协议错误帧） |
 | Daemon drain | 先停止 Push 生产/订阅，发 `shutting_down`，close 1001 |
 | API close | 停止订阅、终止剩余连接；保留现有资源保护 |
 
 - Push 发送失败：关闭该连接；不把发送失败回滚 Event；
 - API drain 时不再产生新 Push；未发送通知不作为已送达；
 - 通知订阅者释放必须在连接关闭/服务关闭时执行；
-- 不改变现有 `shutting_down` 和 1001 语义。
+- 不改变现有 `shutting_down` 和 1001 语义；
+- `1011 internal_error` 仅用于“内部通知订阅/分发不可用导致无法保证本连接协议完整性”，不用于普通认证/慢客户端。
 
-### 4.12 Message size
+### 4.13 Message size
 
 **推荐：继续使用现有 4096-byte 入站上限；v2 `event_snapshot` 分页必须保证单页编码后不超过实现定义的安全上限（建议与现有出站队列/帧策略相容），不能把无界 Events 放入一帧。**
 
@@ -291,19 +356,39 @@ Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还�
 | 项目 | Owner-confirmed | E1 recommendation | 需要 Owner 批准 |
 |---|---|---|---|
 | Hybrid Snapshot+Push+Pull | 是 | — | 已确认 |
-| 初始权威 Snapshot | 是 | 扩展为 status + event snapshot 分页 | 事件快照范围/边界 |
+| 初始权威 Snapshot | 是 | status + event snapshot 分页 | 事件 Snapshot 范围 |
 | Push 已提交 Event 状态 | 是 | `event_status` + Persona sequence | 字段/序列 |
 | 保留 Pull | 是 | 新 snapshot 刷新/分页 | 精确请求 |
 | Reconnect 重新 Snapshot | 是 | 不做无限 replay | 是否有限 replay |
 | 内部通知边界 | 是 | 只消费 ADR-002，不直接写 Persistence | 已确认 |
 | v2 subprotocol | — | 新 subprotocol，v1 保留 | 是 |
 | 订阅范围 | — | auth 可选 subscription；默认全部可访问 | 是 |
-| Snapshot/Push 边界 | — | snapshotId + Persona sequence | 是 |
+| Snapshot/Push 边界 | — | 先订阅、暂存、snapshotId + watermark + Persona sequence | 是 |
 | 外部 Push 保证 | — | 连接期间尽力；不保证断线 | 是 |
 | Backpressure | — | 复用现有队列，slow client 1013 | 是 |
 | 动态改订阅 | — | 首版不支持；重连 | 是 |
 
 ## 6. Alternatives
+
+### 6.1 Snapshot / Push coordination
+
+| 方案 | 评价 |
+|---|---|
+| Snapshot 完成后再订阅 | 会漏掉 Snapshot 读取期间的提交；拒绝 |
+| 先订阅、暂存通知、再 Snapshot | 推荐；无永久缺口，可用 watermark 释放 |
+| 订阅后从内部 Outbox cursor replay | 也可行，但外部协议不暴露 Outbox；需要额外内部 cursor；可作为实现替代 |
+| 只靠客户端“最终一致” | 不能保证恢复，不能作为协议 |
+
+### 6.2 Event Snapshot 范围
+
+| 方案 | 断线恢复 | 数据规模 | 分页复杂度 | 历史查询 | 职责 |
+|---|---|---|---|---|---|
+| 所有当前 Event 行 | 最强（当前行） | 大，持续增长 | 有界页但总页数大 | HTTP 仍可深查 | 完整当前状态，但成本高 |
+| 活动 Event + 有限终态窗口 | 中（活动完整；老终态靠 HTTP） | 可控 | 可控 | HTTP 承担历史 | 推荐折中 |
+| 仅活动 Event | 弱（终态缺失） | 最小 | 简单 | HTTP 承担全部历史 | 最简单但不适合恢复 |
+| 单一无界快照 | 强 | 不可控 | 无界 | — | 拒绝 |
+
+### 6.3 Protocol version
 
 | 方案 | 结论 |
 |---|---|
@@ -312,37 +397,41 @@ Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还�
 | 新独立端点 | 认证/生命周期重复，收益不足；不推荐 |
 | 把 Event 塞进现有 StatusView snapshot | 单消息可能无界，破坏 StatusView 现状；不推荐 |
 | 不提供 Event push，仅 Pull | Owner 已选择 Hybrid；不作为主方向重新提出 |
-| 外部强 at-least-once + ack/replay | 可靠但复杂度高；首版不推荐，除非 Owner 要求 |
 
 ## 7. Consequences
 
 **正面：**
 
+- 先订阅、后 Snapshot、暂存释放的流程避免 Snapshot 期间提交永久漏通知。
+- 分页 staging + pending push 避免旧 Snapshot 覆盖新 Push。
+- Persona sequence 提供可解释的幂等、重复识别和缺口恢复边界。
+- 有限终态窗口控制首次快照规模，同时保留活动 Event 的完整恢复。
 - v1 客户端可继续 status-only pull；v2 客户端获得 Hybrid。
-- Event Snapshot 与 Push 分离，避免把历史/大批量塞入 StatusView。
-- Snapshot watermark + Persona sequence 提供可解释的重连恢复边界。
-- ADR-002 内部通知与外部协议解耦。
 
 **代价与风险：**
 
-- 新 subprotocol、事件快照分页、订阅、序列和重连协议需要实现与测试；
-- Event Snapshot 范围/保留策略仍需 Owner 决定；
+- 新 subprotocol、事件快照分页、订阅、序列和 staging 状态机需要实现与测试；
+- 服务端需要暂存 Snapshot 期间的通知；必须有界并定义溢出策略；
+- 客户端需要 staging/pending 合并；不能简单逐页覆盖；
+- 有限终态窗口意味着老终态可能不在 Snapshot，必须依赖 HTTP；
 - 外部 Push 没有断线保证，客户端必须正确实现 Snapshot 替换；
 - v2 客户端与 v1 客户端需长期共存；
 - 若内部 Outbox/通知分发器未实现，v2 无法真正提供 Event Push。
 
 ## 8. Open Questions
 
-1. Event Snapshot 是否包含全部当前 Event 行，还是仅活动/有限终态窗口？
-2. `sequence` 是否由内部 Outbox/Persona 顺序提供？外部语义已建议 Persona 内单调，实现未定。
-3. `snapshotId` 的生成/持久化/分页读取边界。
-4. `pull` 精确消息字段、过滤、cursor 和分页上限。
-5. 订阅默认范围、`sessionIds` 过滤、`null` session 语义、动态变更。
-6. 外部 Push 是否需要 ack/replay，还是本 ADR 的“连接期间尽力”足够。
-7. `1011 internal_error` 是否作为 v2 新 close code。
-8. Event snapshot 单页大小/总条数上限。
-9. `soul.ws.v2` 部署顺序和客户端迁移策略。
-10. 是否保留 v1 的 status-only pull 以及支持期限。
+1. 终态窗口的具体大小/时间范围（Owner/配置）；
+2. Event Snapshot 是否最终选择“所有当前行”而非“活动 + 窗口”；
+3. `sequence` 的持久化/分配实现（外部语义已建议 Per-Persona 连续）；
+4. `snapshotId` 的生成/持久化/分页读取边界；
+5. `pull` 精确消息字段、过滤、cursor 和分页上限；
+6. 订阅默认范围、Session filter 是否以后引入及如何单独定义序列；
+7. 外部 Push 是否需要 ack/replay，还是“连接期间尽力”足够；
+8. `1011 internal_error` 是否作为 v2 新 close code；
+9. Event snapshot 单页大小/总条数上限；
+10. `soul.ws.v2` 部署顺序、v1 支持期限和迁移责任人/阶段；
+11. 服务端暂存队列与现有 64/1MiB 队列的关系（是否共用、溢出策略）；
+12. 是否允许有限 replay/window，以及它与“重连 Snapshot”的优先级。
 
 ## 9. Implementation Boundary
 
@@ -355,7 +444,9 @@ Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还�
 - 具体性能阈值/基准；
 - WebSocket Push 代码；
 - Event Snapshot 的查询实现；
-- person sequence 的持久化实现（但外部语义已建议）。
+- Persona sequence 的持久化/分配实现（但外部语义已建议：Per-Persona 连续、高水位）；
+- 服务端 staging/pending 的具体数据结构；
+- v2 客户端迁移实现。
 
 本 ADR 只提出外部协议契约建议；不授权实现。
 
@@ -366,6 +457,7 @@ Owner 需要确认：接受“外部 Push 不保证断线期间送达”，还�
 - 服务端应先发布双协议支持，再迁移客户端。
 - v2 的 `snapshot` 仍可复用现有 status 语义；新增 `event_snapshot` / `event_status` 消息。
 - v1 客户端遇到未知消息的风险不适用于 v2；不为 v1 增加新消息类型。
+- v1 支持期限、v2 默认启用时间和迁移责任人应由 Owner 在后续部署/迁移批次明确；本 ADR 不擅自设定日期。
 - 迁移与灰度不由本 ADR 实现。
 
 ## 11. References
