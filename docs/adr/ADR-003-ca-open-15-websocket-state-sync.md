@@ -693,14 +693,20 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - `P(t)` 不得作为 Event status Push 的过滤条件。
 - 不得因为 Event 不在当前 Snapshot 有限终态窗口内而故意省略其 Event status Push。
 - 不得引入第二条投影 sequence、过滤专用 sequence 或人为跳号。
-- 同一 Persona 的 Event status Push 必须按 sequence 严格递增发送，不得有 intentional gaps。
+- 同一 Persona 的不同 Event status sequence 必须严格递增；不得有 intentional gaps。
+- 同一 sequence 的重复投递允许出现；重复通知使用原 sequence，不分配新 sequence，不推进 sequence，不构成新的序列前进。
+- 客户端按 `(personaId, sequence)` 幂等；较小 sequence 不得在较大 sequence 已发送后重新出现，造成发送顺序倒退。
+- 每次成功 Snapshot / 完整 Pull 校准，为对应 Persona 建立新的 Event status watermark `H`。
+- `sequence ≤ H` 属于该次校准边界之前的通知，不要求逐条历史重放；成功应用后可以丢弃已被该边界吸收的 pending。
+- `sequence > H` 属于该次校准边界之后的实时 Push 处理范围；固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理，不受 `P(t)` 过滤。
+- 后续成功校准建立新的 `H` 时，按新边界重新切换。
 
 ### C4.2 连续性与外部 best-effort
 
-- **分配连续**：已提交 Event 最终状态变更获得连续 Persona-local sequence。
-- **发送顺序连续**：服务端在连接可用时按 Persona sequence 严格递增发送，不因投影过滤制造空洞。
+- **分配连续**：已提交 Event 最终状态变更获得连续 Persona-local sequence；不同 sequence 首次出现严格递增；同一 sequence 的重复投递不分配新 sequence。
+- **发送顺序连续**：服务端在连接可用时按 Persona sequence 发送；不同 sequence 首次发送严格递增，不因投影过滤制造空洞；同一 sequence 的重复不构成新的序列前进，也不得使发送序列回退。
 - **外部送达 best-effort**：网络、断线、慢客户端、连接关闭仍可能使 Push 丢失。
-- 客户端看到 sequence gap 时必须视为可能存在通知丢失，并按 ADR-003 执行 Persona 局部 gap recovery。
+- 客户端看到不同 sequence 的 gap 时必须视为可能存在通知丢失，并按 ADR-003 执行 Persona 局部 gap recovery；同一 sequence 的重复不是 gap。
 - sequence gap 不能解释成“Event 因不属于 `P(t)` 而被故意省略”。
 - 不承诺外部 Push at-least-once；“连续 Push”不等于“每个 Push 必然送达”。
 
@@ -721,6 +727,8 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 
 ### C4.4 Pending Event status Push 的 watermark 规则
 
+对每个 Persona，`H` 是本次成功 Snapshot / 完整 Pull 校准建立的新边界；后续成功校准会用新的 `H` 替换旧边界。`sequence ≤ H` 是校准边界之前的通知，`sequence > H` 是当前实时 Push 范围。
+
 | pending Event status Push | 处理规则 |
 |---|---|
 | `sequence ≤ H` | 新 Snapshot 已建立至 H 的同步边界；原子应用成功后，可以丢弃这些旧 pending 状态通知 |
@@ -735,11 +743,14 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - Snapshot 原子应用成功之前不得清空 pending；失败时不得部分替换投影或丢弃 pending；
 - 多 Persona 分别使用各自的 `H`；
 - `sequence > H` 必须保留完整通知流的顺序；发现缺口时暂停该 Persona 后续应用并按 ADR-003 局部恢复；
-- 不得用 `P(t)` 过滤 `sequence > H` 的通知。
+- 不得用 `P(t)` 过滤 `sequence > H` 的通知；
+- 当前 `H` 之后，固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理；
+- 后续成功校准建立新的 `H` 时，按新边界重新切换。
 
 ### C4.5 不属于 P(t) 的 Event status Push
 
 - Event 不属于当前 `P(t)`，不影响其最终状态通知仍然属于 Persona Push 流。
+- 对 `sequence > H` 的当前实时处理范围，P(t) 仍不是过滤条件；不能因为 Event 不在有限 Snapshot 窗口内而省略其 Event status Push。
 - 该通知仍占用原有 Persona sequence，参与严格顺序和 gap 检测。
 - 收到这类通知不代表 Event 自动成为当前 `P(t)` 的成员。
 - 客户端不得仅因为收到 Event status Push，就绕过 Snapshot scope / C6 规则将范围外 Event 自动加入当前投影。
@@ -755,6 +766,8 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - Snapshot watermark `H` 是该 Persona 在一致读取边界上的 sequence 高水位，不是 Snapshot 行中最大 sequence；
 - **Snapshot 有限，不代表 Event status Push 也有限或被窗口过滤。**
 - Event status Push 的完整性范围是固定 Persona 订阅范围内的全部已提交最终状态通知，由订阅范围决定，不由 `P(t)` 决定。
+- 每次成功 Snapshot / 完整 Pull 校准建立新的 `H`；`sequence ≤ H` 是该校准边界之前，`sequence > H` 是实时 Push 范围。
+- 当前 `H` 之后，固定 Persona 订阅范围内全部新提交的 Event 最终状态通知都进入实时 Push 顺序处理；后续成功校准建立新的 `H` 时重新切换。
 
 ### C4.7 Event status 与 C6 投影成员变化分离
 
@@ -784,9 +797,10 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 
 - Push 是连接期间 best effort，不是无条件可靠交付；
 - 内部 Dispatcher / 通知分发到达 WebSocket 发送层的顺序可能乱序；
-- WebSocket 发送层必须按每 Persona 的 Event status sequence 重排，并严格递增发送；
-- 存在 sequence 缺口时，不得发送更大的 sequence 越过尚未处理的较小 sequence；应暂停该 Persona 后续发送并执行 ADR-003 定义的局部恢复；
-- 外部 Push 仍可能丢失、重复或延迟；重复通知使用原 sequence，客户端必须幂等；
+- WebSocket 发送层必须按每 Persona 的 Event status sequence 重排；不同 sequence 首次发送严格递增，同一 sequence 的重复允许出现；
+- 存在不同 sequence 的缺口时，不得发送更大的 sequence 越过尚未处理的较小 sequence；应暂停该 Persona 后续发送并执行 ADR-003 定义的局部恢复；
+- 外部 Push 仍可能丢失、重复或延迟；重复通知使用原 sequence，不分配新 sequence，不推进 sequence；客户端必须按 `(personaId, sequence)` 幂等；
+- 重复通知不得使发送序列回退；较小 sequence 不得在较大 sequence 已发送后重新出现；
 - 外部 best-effort 不改变服务端必须遵守的 Persona 内发送顺序；
 - 客户端不能仅凭“连接仍然存在”或“没有收到错误”推断状态已完整；
 - Push 丢失后，在完成下一次成功校准前没有收敛保证；
