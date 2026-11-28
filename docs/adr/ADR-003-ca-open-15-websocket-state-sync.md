@@ -643,4 +643,4 @@ Owner 已确认：终态窗口和资源上限采用**可配置设计**。协议�
 - `apps/soul-daemon/src/api/daemon-api.ts` L66–L77、L196
 - `apps/soul-daemon/test/api-ws.test.ts` L407–L423、L523–L598、L844–L900
 
-**本 ADR 是 Proposed 草案；不代表 Hybrid 已实现，不代表 CA-OPEN-15 已关闭，也不授权 WebSocket Push 或 Outbox 实现。**
+**本 ADR 已获 Owner 批准（Accepted）；不代表 Hybrid 已实现或已验收，不代表 CA-OPEN-15 已关闭，也不授权 WebSocket Push 或 Outbox 实现。**
