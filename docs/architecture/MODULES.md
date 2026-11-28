@@ -103,10 +103,16 @@
 | 通道 | 地址 | 用途 |
 |---|---|---|
 | Daemon HTTP | `127.0.0.1:18700` | 命令与查询 |
-| Daemon WS | `127.0.0.1:18700` | 首帧鉴权的状态快照通道（pull），不是事件推送 |
+| Daemon WS | `127.0.0.1:18700` | 当前 v1：首帧鉴权的状态快照 pull；已批准目标 v2：Snapshot + Push + Pull（未实现） |
 | Studio dev | `127.0.0.1:18701` | 仅开发期 |
 
-全部只监听 loopback。当前 Daemon HTTP/WS 固定在 `127.0.0.1:18700`，管理路由使用 Bearer Token，Health live/ready 匿名，Host/Origin 精确 allowlist；WS 使用 `soul.ws.v1` 和首帧认证。这里没有外部 Stimulus transport，也没有 Token bootstrap、URL query Token 或 Cookie Token。未来可换 Windows 命名管道 / Unix socket，但**语义不变**。
+全部只监听 loopback。当前 Daemon HTTP/WS 固定在 `127.0.0.1:18700`，管理路由使用 Bearer Token，Health live/ready 匿名，Host/Origin 精确 allowlist；WS 使用首帧认证。
+
+- **当前已实现（v1）**：`soul.ws.v1`，status-only Snapshot/Pull；不包含 Event Push，也不含 Event Snapshot。
+- **已批准目标（v2）**：`soul.ws.v2`，Hybrid = 权威初始 Snapshot + 已提交 Event 状态 Push + Pull。v2 的 Push 消费 ADR-002 定义的内部 Event 状态通知，不直接耦合 Persistence 写事务；外部 Push 仅连接期间 best effort，断线重连后重新取得 Snapshot。
+- **未实现**：v2、Event Snapshot、内部通知消费者和 Push 均尚未实施；不得把目标协议写成当前运行能力。
+
+这里没有外部 Stimulus transport，也没有 Token bootstrap、URL query Token 或 Cookie Token。未来可换 Windows 命名管道 / Unix socket，但**语义不变**。
 
 ## 6. 模块 README 要求
 
