@@ -210,7 +210,7 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - **状态**：Accepted Addendum — Owner-confirmed 2026-11-28；实现未开始
 - **归属**：ADR-002 Addendum；不重写、不删除 ADR-002 的 D1–D10 与原有 Accepted 记录
 - **关联**：ADR-003 Clarification、CA-OPEN-01 P2、E0.2-FROZEN
-- **说明**：本 Addendum 只补充订阅初始化、sequence、ACK、DLQ、禁用与容量语义；不授权 Outbox、Dispatcher 或 Subscriber 实现。F1/F2-R retention 仍未决。
+- **说明**：本 Addendum 只补充订阅初始化、sequence、ACK、DLQ、禁用与容量语义；不授权 Outbox、Dispatcher 或 Subscriber 实现。F1/F2-R 已由 Owner 选择 **Bounded Retention**；具体 TTL、阈值、批量和 API 仍未定值。
 
 ## A.1 订阅初始化与范围（A1 / A2）
 
@@ -251,6 +251,10 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - Skip 明确放弃该 sequence 的 at-least-once 交付义务。
 - 不得因清理、离线、超时或重试次数自动 skip。
 - DLQ 记录与通知记录保留到明确处置；DLQ 不是 delivered。
+- 未处置 DLQ 的通知不参与普通 TTL 清理；对应 DLQ sequence 形成该 Persona 的清理下界。
+- `pruned_through` 不得越过未处置 DLQ；其后的通知也不能被清理越过，否则无法维持连续 prefix floor。
+- 只有显式授权、审计完成的人工 Skip / disposition，才允许放弃该 sequence 的 at-least-once 义务并进入后续 retention。
+- 不得用 TTL、离线、超时或重试次数隐式处置 DLQ。
 
 ## A.5 Sequence 与通知事务（E1 / E2）
 
@@ -264,23 +268,51 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - 重复请求、CAS miss、无状态变化、重复投递不产生新 sequence。
 - 不得将“每次状态变更”扩大为“每次写入尝试”。
 
-## A.6 禁用与长期离线（F1 / F2）
+## A.6 禁用、长期离线与 Bounded Retention（F1 / F2）
 
-- 禁用订阅者保留 cursor。
-- 禁用不是 skip；不自动取消历史交付义务。
-- 长期离线达到配置阈值后，可以禁用并留下审计记录；阈值未定值。
-- 重新启用不得悄悄把旧 cursor 重置为当前高水位；必须明确恢复行为。
-- 禁用期间是否保留全部通知记录、以及重新启用时能否从旧 cursor 追赶，仍由 F1/F2-R 决定。
+Owner 已确认采用 **Bounded Retention**。F1/F2-R 不再作为三选一未决问题保留；具体 TTL、清理频率、自动禁用阈值、批量和 API 仍未定值。
 
-### F1/F2-R — Open（未决）
+### A.6.1 Active 与 Disabled subscriber
 
-本 Addendum 保留以下三种 retention 语义，尚未由 Owner 选择：
+- 禁用订阅者保留 cursor；禁用不是 Skip，不自动取消历史交付义务。
+- **Active subscriber 阻止普通 TTL 清理**：Active 的连续 cursor 构成该 Persona 的清理上界。
+- 普通 TTL 不得越过任何 Active subscriber 的 cursor。
+- Active subscriber 不因落后、超时或 TTL 自动产生 retention gap。
+- 不得仅为释放空间而自动禁用 Active subscriber。
+- Disabled subscriber 保留原 cursor，但不阻止普通 TTL 清理。
+- 清理越过 Disabled subscriber 的 cursor 后，必须可检测并报告 gap。
+- 重新启用不得静默重置 cursor；有 gap 时必须进入显式 resync，无 gap 时从原 cursor 继续。
+- Active/Disabled 状态变化与清理必须使用持久化事务边界协调，不能依赖进程内锁或 Promise 顺序。
 
-1. **全部保留**：禁用期间保留相关通知；重新启用可从旧 cursor 追赶；数据库可能持续增长。
-2. **有界保留**：超过保留期后清理通知；重新启用若 cursor 已落后，必须明确报告 gap，并通过 Snapshot/人工处理恢复。
-3. **禁用即转为新的高水位**：会改变 F1 的“保留 cursor”语义，不应在未获批准时采用。
+### A.6.2 Per-Persona retention floor
 
-“保留 cursor”不等于“通知记录一定永久保留”；“长期离线禁用”也不等于自动放弃通知义务。F1/F2-R 未决前，不得把任一方案写成已接受实现。
+- 每个 Persona 维护持久化的 `pruned_through`：该 Persona 的通知序列中，已经由 retention 确定清理的最高连续 sequence。
+- `retention_floor = pruned_through + 1`。
+- `cursor < pruned_through` 表示该 subscriber × Persona 存在 retention gap。
+- Gap 范围为 `(cursor + 1) .. pruned_through`；`cursor == pruned_through` 表示没有 retention gap。
+- `pruned_through` 是 gap 检测的权威事实；gap 记录用于恢复与审计，不得形成互相竞争的第二套判定来源。
+- 不得仅凭 notification 行的缺失推断 gap；不得仅凭“没有收到 Push”推断 gap。
+- 通知删除与 `pruned_through` 更新必须在同一原子事务；不允许“记录已删除但 floor 未推进”或“floor 推进但记录未删除”的已提交状态。
+- 清理上界必须同时不超过：Active subscriber 的最小连续 cursor、未处置 DLQ 的最小 sequence 减一、该 Persona 的 notification high-water，以及 TTL 允许范围。
+- Disabled subscriber 不构成清理阻塞条件；但其滞后必须通过 gap 可观测。
+- 清理失败或受阻必须可观测；不得静默继续。
+
+### A.6.3 Gap 与 Resync
+
+- gap 是通知历史无法继续完整追赶的事实，不等于 delivered、ACK 或成功追赶。
+- gap 不自动推进 cursor。
+- gap 后暂停该 subscriber × Persona 的后续通知投递；其他 subscriber、其他 Persona 不受影响。
+- resync 必须是显式操作并保留审计。
+- 可用权威 Snapshot 或满足完整校准条件的 Pull 恢复当前状态投影；Snapshot/Pull 不能恢复已过期的历史状态转换，也不能宣称补齐 gap 期间的全部历史通知。
+- Snapshot/Pull 校准失败不得部分推进 cursor；只有完整校准成功并完成原子应用后，才允许按明确的 resync 规则推进 cursor。
+- 新 cursor 的具体 API、授权方式、持久化状态字段和并发协议留待后续实现设计；本 ADR 不冻结这些实现细节。
+- 本语义不改变 ADR-003 C4 的连续 Event status Push、Snapshot/Pull 高水位，也不改变 C6 的投影成员独立边界。
+
+### A.6.4 未定参数与有界性
+
+TTL、清理频率、批量、自动禁用阈值、DLQ 保留期限和 gap/resync 的运维参数仍未由 Owner 定值；不得在本 ADR 中编造数值。
+
+Bounded Retention 不保证所有情况下数据库绝对有界：Active subscriber 的保护、未处置 DLQ、清理受阻或容量上限都可能使 backlog 持续增长。此类情况必须通过告警和 G1 处理，不得静默丢弃或自动 Skip。
 
 ## A.7 Outbox 容量与提交语义（G1）
 
@@ -290,6 +322,9 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - 这是**提交前失败**，不是已提交 Event 被订阅者失败回滚。
 - 一旦 Event 状态成功提交，后续 Dispatcher、Subscriber 或 Consumer 失败不得回滚 Event；继续遵守 ADR-002 原 D9。
 - 必须产生可观测告警；空间恢复后允许重试。
+- Bounded Retention 不覆盖 Active subscriber 或未处置 DLQ 的保留义务；retention 无法推进时不能静默丢弃通知。
+- 清理受阻不能绕过 G1；最终仍遵守 Outbox 原子失败/回滚。
+- 软告警、硬容量上限、backlog 监控属于实现/运维设计。
 - 容量、告警阈值和运维处置仍是实现/运维配置。
 - 该策略以 Event 写入可用性换取不静默丢失通知；这是明确代价，不是无成本的可靠性增强。
 
@@ -304,4 +339,4 @@ Outbox 类持久化是已接受的方向；具体实现不得把“Outbox 类”
 - 订阅者失败不回滚已提交 Event；
 - 一个订阅者失败不得阻塞其他订阅者。
 
-**本 Addendum 是已确认语义的正式记录；不代表 Outbox、Dispatcher、Subscriber 已经实现或验收。F1/F2-R 仍未决。**
+**本 Addendum 是已确认语义的正式记录；不代表 Outbox、Dispatcher、Subscriber 已经实现或验收。F1/F2-R 已选择 Bounded Retention；具体参数仍未定值。**
