@@ -16,6 +16,7 @@
 import { PersistenceError } from '../errors.js';
 
 const SQLITE_READONLY = 8;
+const SQLITE_FULL = 13;
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
 const SQLITE_CONSTRAINT_CHECK = 275;
@@ -100,6 +101,12 @@ export function classifyDatabaseError(error: unknown, operation: string): unknow
       `write attempted on a read-only transaction during ${operation}`,
       { cause: error, details },
     );
+  }
+  if (errcode === SQLITE_FULL) {
+    return new PersistenceError('sqlite_full', `database is full during ${operation}`, {
+      cause: error,
+      details,
+    });
   }
 
   return new PersistenceError(

@@ -52,6 +52,11 @@ import { camelizeRow } from '../mapping.js';
 import { withWrite } from '../tx/coordinator.js';
 import type { EventRow } from '../types/rows.js';
 import { assertLimit } from './shared.js';
+import {
+  appendEventStatusNotification,
+  DEFAULT_MAX_EVENT_NOTIFICATION_ROWS,
+  type EventNotificationOptions,
+} from './event-status-notifications.js';
 
 const COLUMNS = [
   'id',
@@ -329,7 +334,16 @@ function assertSessionOwnedByPersona(
   }
 }
 
-export function createEventRepository(store: Store) {
+export function createEventRepository(store: Store, options: EventNotificationOptions = {}) {
+  const maxNotificationRows = options.maxNotificationRows ?? DEFAULT_MAX_EVENT_NOTIFICATION_ROWS;
+  if (!Number.isSafeInteger(maxNotificationRows) || maxNotificationRows < 0) {
+    throw new PersistenceError(
+      'invalid_argument',
+      'maxNotificationRows must be a non-negative safe integer',
+      { details: { field: 'maxNotificationRows' } },
+    );
+  }
+
   return {
     getById(input: ScopedEventId): EventRow | null {
       if (!isPersonaId(input.personaId)) {
@@ -459,7 +473,15 @@ export function createEventRepository(store: Store) {
           )
           .run(input.updatedAt, input.personaId, input.id).changes;
 
-        return Number(changes) === 0 ? null : selectById(tx, input.personaId, input.id);
+        if (Number(changes) === 0) {
+          return null;
+        }
+        const written = selectById(tx, input.personaId, input.id);
+        if (written === null) {
+          throw new PersistenceError('db_error', 'event expiry did not produce a row');
+        }
+        appendEventStatusNotification(tx, written, maxNotificationRows);
+        return written;
       });
     },
 
@@ -513,6 +535,7 @@ export function createEventRepository(store: Store) {
         if (written === null) {
           throw new Error('event commit did not produce a row');
         }
+        appendEventStatusNotification(tx, written, maxNotificationRows);
         return written;
       });
     },
@@ -537,7 +560,15 @@ export function createEventRepository(store: Store) {
           )
           .run(input.reason, input.updatedAt, input.personaId, input.id).changes;
 
-        return Number(changes) === 0 ? null : selectById(tx, input.personaId, input.id);
+        if (Number(changes) === 0) {
+          return null;
+        }
+        const written = selectById(tx, input.personaId, input.id);
+        if (written === null) {
+          throw new PersistenceError('db_error', 'event expiry did not produce a row');
+        }
+        appendEventStatusNotification(tx, written, maxNotificationRows);
+        return written;
       });
     },
 
@@ -561,7 +592,15 @@ export function createEventRepository(store: Store) {
           )
           .run(input.reason, input.updatedAt, input.personaId, input.id).changes;
 
-        return Number(changes) === 0 ? null : selectById(tx, input.personaId, input.id);
+        if (Number(changes) === 0) {
+          return null;
+        }
+        const written = selectById(tx, input.personaId, input.id);
+        if (written === null) {
+          throw new PersistenceError('db_error', 'event rejection did not produce a row');
+        }
+        appendEventStatusNotification(tx, written, maxNotificationRows);
+        return written;
       });
     },
   };

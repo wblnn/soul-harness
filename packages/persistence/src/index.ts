@@ -80,6 +80,7 @@ export type {
   CommitPersonaLifecycleInput,
   CommittedPersonaLifecycle,
   CompleteTaskInput,
+  EventNotificationOptions,
   EventRepository,
   ExpireActiveEventInput,
   FailExhaustedTaskInput,

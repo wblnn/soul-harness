@@ -50,8 +50,8 @@ describe('startup', () => {
     const report = await daemon.start();
 
     expect(report.phase).toBe('RUNNING');
-    expect(report.appliedMigrations).toStrictEqual([1]);
-    expect(report.currentVersion).toBe(1);
+    expect(report.appliedMigrations).toStrictEqual([1, 2]);
+    expect(report.currentVersion).toBe(2);
     expect(existsSync(join(dir, 'soul.db'))).toBe(true);
 
     const tokenPath = join(dir, API_TOKEN_FILE_NAME);
@@ -325,7 +325,7 @@ describe('shutdown', () => {
     const second = makeDaemon(dir);
     const report = await second.daemon.start();
     expect(report.appliedMigrations).toStrictEqual([]);
-    expect(report.currentVersion).toBe(1);
+    expect(report.currentVersion).toBe(2);
 
     await second.daemon.stop('second');
   });
