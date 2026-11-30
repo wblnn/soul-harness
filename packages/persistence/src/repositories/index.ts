@@ -11,6 +11,7 @@ import { createCheckpointRepository } from './checkpoint.js';
 import { createEventRepository } from './events.js';
 import type { EventNotificationOptions } from './event-status-notifications.js';
 export type { EventNotificationOptions } from './event-status-notifications.js';
+import { createNotificationRepository } from './notifications.js';
 import { createPersonaRepository } from './personas.js';
 import { createRuntimeStateRepository } from './runtime-state.js';
 import { createSchemaMigrationsRepository } from './schema-migrations.js';
@@ -24,6 +25,26 @@ export type {
   SaveCheckpointInput,
   StoredCheckpoint,
 } from './checkpoint.js';
+
+export { createNotificationRepository } from './notifications.js';
+export type {
+  AcknowledgeNotificationInput,
+  AcknowledgeNotificationResult,
+  ClaimNextNotificationInput,
+  ClaimNotificationResult,
+  FailNotificationAttemptInput,
+  FailNotificationAttemptResult,
+  NotificationAttemptState,
+  NotificationClaim,
+  NotificationCursorRow,
+  NotificationRepository,
+  NotificationRow,
+  NotificationSubscriberRow,
+  NotificationSubscriberState,
+  NotificationSubscriberStateValue,
+  NotificationSubscriptionRef,
+  RegisterNotificationSubscriberInput,
+} from './notifications.js';
 
 export { createPersonaRepository } from './personas.js';
 export type {
@@ -87,6 +108,7 @@ export function createRepositories(
     personas: createPersonaRepository(store),
     sessions: createSessionRepository(store),
     events: createEventRepository(store, eventNotificationOptions),
+    notifications: createNotificationRepository(store),
     tasks: createTaskRepository(store),
     runtimeState: createRuntimeStateRepository(store),
     checkpoints: createCheckpointRepository(store),
