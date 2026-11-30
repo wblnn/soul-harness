@@ -34,6 +34,8 @@ export const PERSISTENCE_ERROR_CODES = [
   'check_violation',
   'not_null_violation',
   'db_error',
+  'sqlite_full',
+  'notification_capacity_exceeded',
   // mapping
   'invalid_field_name',
   'invalid_column_value',

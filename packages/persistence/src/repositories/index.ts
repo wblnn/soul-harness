@@ -9,6 +9,8 @@
 import type { Store } from '../db/store.js';
 import { createCheckpointRepository } from './checkpoint.js';
 import { createEventRepository } from './events.js';
+import type { EventNotificationOptions } from './event-status-notifications.js';
+export type { EventNotificationOptions } from './event-status-notifications.js';
 import { createPersonaRepository } from './personas.js';
 import { createRuntimeStateRepository } from './runtime-state.js';
 import { createSchemaMigrationsRepository } from './schema-migrations.js';
@@ -77,11 +79,14 @@ export type { SchemaMigrationsRepository } from './schema-migrations.js';
 
 export { DEFAULT_LIST_LIMIT, JSON_SCHEMA_IDS, MAX_LIST_LIMIT } from './shared.js';
 
-export function createRepositories(store: Store) {
+export function createRepositories(
+  store: Store,
+  eventNotificationOptions: EventNotificationOptions = {},
+) {
   return {
     personas: createPersonaRepository(store),
     sessions: createSessionRepository(store),
-    events: createEventRepository(store),
+    events: createEventRepository(store, eventNotificationOptions),
     tasks: createTaskRepository(store),
     runtimeState: createRuntimeStateRepository(store),
     checkpoints: createCheckpointRepository(store),

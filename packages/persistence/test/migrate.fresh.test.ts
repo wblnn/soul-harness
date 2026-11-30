@@ -34,16 +34,16 @@ afterEach(() => {
 });
 
 describe('migrate on an empty database', () => {
-  it('applies 0001 and reports it', () => {
+  it('applies 0001 and 0002 and reports them', () => {
     const store = freshStore();
     const result = migrate(store);
 
-    expect(result.applied).toStrictEqual([1]);
+    expect(result.applied).toStrictEqual([1, 2]);
     expect(result.alreadyApplied).toStrictEqual([]);
-    expect(result.currentVersion).toBe(1);
+    expect(result.currentVersion).toBe(2);
   });
 
-  it('creates exactly the six P1 tables and six indexes', () => {
+  it('creates exactly the expected tables and indexes', () => {
     const store = freshStore();
     migrate(store);
 
