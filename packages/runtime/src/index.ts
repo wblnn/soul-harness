@@ -93,6 +93,19 @@ export type {
 export { PER_PERSONA_SCAN_QUERIES, computeDefaultMaxScanQueries } from './recovery/budget.js';
 export type { ScanQueryBudgetInput } from './recovery/budget.js';
 
+export { createNotificationDispatcher } from './notifications/dispatcher.js';
+export type {
+  NotificationConsumer,
+  NotificationDeliveryContext,
+  NotificationDispatcher,
+  NotificationDispatcherConfig,
+  NotificationDispatcherOptions,
+  NotificationDispatcherState,
+  NotificationDispatcherStats,
+  NotificationDispatcherTimers,
+  RegisterSubscriberInput,
+} from './notifications/dispatcher.js';
+
 export { createScheduler } from './scheduler/scheduler.js';
 export type {
   EnqueueTaskInput,

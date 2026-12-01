@@ -36,6 +36,7 @@ export const PERSISTENCE_ERROR_CODES = [
   'db_error',
   'sqlite_full',
   'notification_capacity_exceeded',
+  'subscriber_exists',
   // mapping
   'invalid_field_name',
   'invalid_column_value',
