@@ -93,6 +93,9 @@ export type {
 export { PER_PERSONA_SCAN_QUERIES, computeDefaultMaxScanQueries } from './recovery/budget.js';
 export type { ScanQueryBudgetInput } from './recovery/budget.js';
 
+export { createNotificationOperations } from './notifications/operations.js';
+export type { NotificationOperations } from './notifications/operations.js';
+
 export { createRetentionCoordinator } from './notifications/retention.js';
 export type {
   RetentionCoordinator,
