@@ -93,6 +93,25 @@ export type {
 export { PER_PERSONA_SCAN_QUERIES, computeDefaultMaxScanQueries } from './recovery/budget.js';
 export type { ScanQueryBudgetInput } from './recovery/budget.js';
 
+export { createProjectionConsumer } from './notifications/projection.js';
+export type {
+  C6ProjectionBoundary,
+  PersonaProjectionState,
+  ProjectionAcceptResult,
+  ProjectionCalibration,
+  ProjectionCalibrationResult,
+  ProjectionConsumer,
+  ProjectionConsumerConfig,
+  ProjectionConsumerOptions,
+  ProjectionInvalidation,
+  ProjectionMemberState,
+  ProjectionMembershipChange,
+  ProjectionMembershipResult,
+  ProjectionNotification,
+  ProjectionRecoverySignal,
+  ProjectionSubscription,
+} from './notifications/projection.js';
+
 export { createNotificationOperations } from './notifications/operations.js';
 export type { NotificationOperations } from './notifications/operations.js';
 
