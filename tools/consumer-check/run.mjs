@@ -61,8 +61,8 @@ try {
   const store = openStore({ file: join(dir, 'soul.db') });
 
   const result = migrate(store);
-  assert.deepEqual(result.applied, [1, 2], 'the shipped migrations must apply');
-  assert.equal(result.currentVersion, 2);
+  assert.deepEqual(result.applied, [1, 2, 3], 'the shipped migrations must apply');
+  assert.equal(result.currentVersion, 3);
 
   const repos = createRepositories(store);
   repos.personas.insert({

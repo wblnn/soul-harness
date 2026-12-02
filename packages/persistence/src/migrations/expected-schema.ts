@@ -122,6 +122,34 @@ export const P1_TABLE_COLUMNS = {
     'reason',
   ],
   event_notification_totals: ['id', 'total_rows'],
+  event_notification_dispositions: [
+    'notification_id',
+    'subscriber_id',
+    'persona_id',
+    'sequence',
+    'disposition',
+    'actor',
+    'reason',
+    'disposed_at',
+    'original_state',
+    'operation_id',
+  ],
+  event_notification_subscriber_audits: [
+    'id',
+    'subscriber_id',
+    'persona_id',
+    'action',
+    'actor',
+    'reason',
+    'happened_at',
+    'operation_id',
+    'sequence',
+    'original_state',
+    'cursor_before',
+    'cursor_after',
+    'gap_from',
+    'gap_through',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type P1TableName = keyof typeof P1_TABLE_COLUMNS;
@@ -138,6 +166,9 @@ export const P1_INDEXES = [
   'ix_event_status_notifications_event_id',
   'ix_event_notification_attempts_subscriber_state',
   'ix_event_notification_gaps_subscriber',
+  'ux_event_notification_dispositions_sequence',
+  'ix_event_notification_dispositions_subscriber',
+  'ix_event_notification_subscriber_audits_subscriber',
 ] as const;
 
 /**
@@ -194,4 +225,14 @@ export const P1_SCHEMA_SQL = {
     'CREATE INDEX ix_event_notification_attempts_subscriber_state ON event_notification_attempts (subscriber_id, state, notification_id)',
   ix_event_notification_gaps_subscriber:
     'CREATE INDEX ix_event_notification_gaps_subscriber ON event_notification_gaps (subscriber_id, detected_at)',
+  event_notification_dispositions:
+    "CREATE TABLE event_notification_dispositions ( notification_id INTEGER NOT NULL REFERENCES event_status_notifications(id), subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT NOT NULL REFERENCES personas(id), sequence INTEGER NOT NULL CHECK (sequence >= 1), disposition TEXT NOT NULL CHECK (disposition IN ('skipped')), actor TEXT NOT NULL, reason TEXT NOT NULL, disposed_at INTEGER NOT NULL, original_state TEXT NOT NULL CHECK (original_state = 'dead_letter'), operation_id TEXT, PRIMARY KEY (notification_id, subscriber_id) )",
+  event_notification_subscriber_audits:
+    "CREATE TABLE event_notification_subscriber_audits ( id INTEGER PRIMARY KEY AUTOINCREMENT, subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT REFERENCES personas(id), action TEXT NOT NULL CHECK (action IN ('resync','skip','delete')), actor TEXT NOT NULL, reason TEXT NOT NULL, happened_at INTEGER NOT NULL, operation_id TEXT, sequence INTEGER, original_state TEXT, cursor_before INTEGER, cursor_after INTEGER, gap_from INTEGER, gap_through INTEGER, CHECK (action = 'delete' OR persona_id IS NOT NULL) )",
+  ux_event_notification_dispositions_sequence:
+    'CREATE UNIQUE INDEX ux_event_notification_dispositions_sequence ON event_notification_dispositions (subscriber_id, persona_id, sequence)',
+  ix_event_notification_dispositions_subscriber:
+    'CREATE INDEX ix_event_notification_dispositions_subscriber ON event_notification_dispositions (subscriber_id, disposed_at)',
+  ix_event_notification_subscriber_audits_subscriber:
+    'CREATE INDEX ix_event_notification_subscriber_audits_subscriber ON event_notification_subscriber_audits (subscriber_id, happened_at)',
 } as const satisfies Record<string, string>;

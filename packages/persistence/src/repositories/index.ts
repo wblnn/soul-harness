@@ -13,6 +13,7 @@ import type { EventNotificationOptions } from './event-status-notifications.js';
 export type { EventNotificationOptions } from './event-status-notifications.js';
 import { createNotificationRepository } from './notifications.js';
 import { createRetentionRepository } from './retention.js';
+import { createDispositionRepository } from './dispositions.js';
 import { createPersonaRepository } from './personas.js';
 import { createRuntimeStateRepository } from './runtime-state.js';
 import { createSchemaMigrationsRepository } from './schema-migrations.js';
@@ -58,6 +59,18 @@ export type {
   EnableSubscriberResult,
   RetentionRepository,
 } from './retention.js';
+
+export { createDispositionRepository } from './dispositions.js';
+export type {
+  DeleteSubscriberInput,
+  DeleteSubscriberResult,
+  DispositionRepository,
+  OperationAuthorization,
+  ResyncSubscriberInput,
+  ResyncSubscriberResult,
+  SkipDlqInput,
+  SkipDlqResult,
+} from './dispositions.js';
 
 export { createPersonaRepository } from './personas.js';
 export type {
@@ -123,6 +136,7 @@ export function createRepositories(
     events: createEventRepository(store, eventNotificationOptions),
     notifications: createNotificationRepository(store),
     retention: createRetentionRepository(store),
+    dispositions: createDispositionRepository(store),
     tasks: createTaskRepository(store),
     runtimeState: createRuntimeStateRepository(store),
     checkpoints: createCheckpointRepository(store),

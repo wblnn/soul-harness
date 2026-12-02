@@ -134,7 +134,12 @@ function selectDlqSequence(source: StatementSource, personaId: PersonaId): numbe
       `SELECT MIN(n.sequence) AS sequence
          FROM event_notification_attempts a
          JOIN event_status_notifications n ON n.id = a.notification_id
-        WHERE n.persona_id = ? AND a.state = 'dead_letter'`,
+        WHERE n.persona_id = ? AND a.state = 'dead_letter'
+           AND NOT EXISTS (
+             SELECT 1 FROM event_notification_dispositions d
+              WHERE d.notification_id = a.notification_id
+                AND d.subscriber_id = a.subscriber_id
+           )`,
     ),
     personaId,
   );
@@ -410,6 +415,14 @@ export function createRetentionRepository(store: Store) {
         }
 
         const gapsMarked = markDisabledGaps(tx, input.personaId, plan.candidate, input.now);
+
+        tx.prepare(
+          `DELETE FROM event_notification_dispositions
+            WHERE notification_id IN (
+              SELECT id FROM event_status_notifications
+               WHERE persona_id = ? AND sequence <= ?
+            )`,
+        ).run(input.personaId, plan.candidate);
 
         const attemptsDeleted = Number(
           tx
