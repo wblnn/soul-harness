@@ -14,13 +14,22 @@
 
 import type { Store } from '@soul-harness/persistence';
 import {
+  createNotificationDispatcher,
+  createNotificationOperations,
   createPersonaLifecycle,
+  createProjectionConsumer,
+  createRetentionCoordinator,
   createScheduler,
   createStimulusIngress,
   recoverRuntime,
+  type NotificationConsumer,
+  type NotificationDispatcher,
+  type NotificationOperations,
   type PersonaLifecycle,
   type PersonaLifecycleOptions,
+  type ProjectionConsumer,
   type RecoveryReport,
+  type RetentionCoordinator,
   type RuntimeLogFields,
   type RuntimeLogger,
   type StimulusIngress,
@@ -156,4 +165,51 @@ export function createDaemonScheduler(input: {
     now: input.now,
     config: input.scheduler,
   });
+}
+
+export interface DaemonNotificationComponents {
+  readonly dispatcher: NotificationDispatcher;
+  readonly retention: RetentionCoordinator;
+  readonly operations: NotificationOperations;
+  readonly projection: ProjectionConsumer;
+}
+
+/**
+ * E6a assembles the notification subsystem but does not own a v2 consumer.
+ * No subscriber is registered by the daemon, so the dispatcher is idle. If a
+ * subscriber is ever registered without E6b wiring a real consumer, the
+ * fallback fails the delivery instead of pretending it was delivered.
+ */
+const UNCONFIGURED_CONSUMER: NotificationConsumer = () => {
+  throw new Error('notification consumer is not configured');
+};
+
+export function createDaemonNotifications(input: {
+  readonly store: Store;
+  readonly logger: RuntimeLogger;
+  readonly now: () => number;
+  readonly notifications: DaemonConfig['notifications'];
+  /** Test seam / future E6b wiring. Defaults to an explicit failure consumer. */
+  readonly consumer?: NotificationConsumer;
+}): DaemonNotificationComponents {
+  const consumer = input.consumer ?? UNCONFIGURED_CONSUMER;
+  return {
+    dispatcher: createNotificationDispatcher({
+      store: input.store,
+      logger: input.logger,
+      consumer,
+      now: input.now,
+      config: input.notifications.dispatcher,
+    }),
+    retention: createRetentionCoordinator({
+      store: input.store,
+      logger: input.logger,
+      now: input.now,
+      config: input.notifications.retention,
+    }),
+    operations: createNotificationOperations(input.store),
+    projection: createProjectionConsumer({
+      config: input.notifications.projection,
+    }),
+  };
 }

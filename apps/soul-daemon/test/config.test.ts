@@ -301,6 +301,73 @@ describe('optional recovery, scheduler and ingress budgets', () => {
   });
 });
 
+describe('notification configuration', () => {
+  it('injects the documented defaults', () => {
+    const config = loadConfig(policyEnv({ [CONFIG_ENV_VARS.dataDir]: 'x' }));
+    expect(config.notifications).toEqual({
+      dispatcher: {
+        leaseMs: 30_000,
+        maxAttempts: 5,
+        retryBaseMs: 1_000,
+        retryMaxMs: 60_000,
+        pollIntervalMs: 250,
+      },
+      retention: { ttlMs: 604_800_000, maxRows: 500, pollIntervalMs: 60_000 },
+      projection: { maxPendingPerPersona: 256, maxReorderPerPersona: 32 },
+      capacityRows: 1_000_000,
+    });
+  });
+
+  it('accepts explicit values and freezes every nested group', () => {
+    const config = loadConfig(
+      policyEnv({
+        [CONFIG_ENV_VARS.dataDir]: 'x',
+        [CONFIG_ENV_VARS.notificationLeaseMs]: '31000',
+        [CONFIG_ENV_VARS.notificationMaxAttempts]: '7',
+        [CONFIG_ENV_VARS.notificationRetryBaseMs]: '250',
+        [CONFIG_ENV_VARS.notificationRetryMaxMs]: '9000',
+        [CONFIG_ENV_VARS.notificationPollMs]: '125',
+        [CONFIG_ENV_VARS.notificationTtlMs]: '10000',
+        [CONFIG_ENV_VARS.notificationRetentionMaxRows]: '7',
+        [CONFIG_ENV_VARS.notificationRetentionPollMs]: '5000',
+        [CONFIG_ENV_VARS.notificationCapacityRows]: '20',
+        [CONFIG_ENV_VARS.notificationProjectionMaxPending]: '4',
+        [CONFIG_ENV_VARS.notificationProjectionMaxReorder]: '2',
+      }),
+    );
+    expect(config.notifications).toEqual({
+      dispatcher: {
+        leaseMs: 31_000,
+        maxAttempts: 7,
+        retryBaseMs: 250,
+        retryMaxMs: 9_000,
+        pollIntervalMs: 125,
+      },
+      retention: { ttlMs: 10_000, maxRows: 7, pollIntervalMs: 5_000 },
+      projection: { maxPendingPerPersona: 4, maxReorderPerPersona: 2 },
+      capacityRows: 20,
+    });
+    expect(Object.isFrozen(config.notifications)).toBe(true);
+    expect(Object.isFrozen(config.notifications.dispatcher)).toBe(true);
+    expect(Object.isFrozen(config.notifications.retention)).toBe(true);
+    expect(Object.isFrozen(config.notifications.projection)).toBe(true);
+  });
+
+  it('rejects a retry ceiling below the base delay', () => {
+    expect(
+      codeOf(() =>
+        loadConfig(
+          policyEnv({
+            [CONFIG_ENV_VARS.dataDir]: 'x',
+            [CONFIG_ENV_VARS.notificationRetryBaseMs]: '5000',
+            [CONFIG_ENV_VARS.notificationRetryMaxMs]: '1000',
+          }),
+        ),
+      ),
+    ).toBe('config_invalid');
+  });
+});
+
 describe('configuration objects stay frozen', () => {
   it('freezes the outer config and each nested group', () => {
     const config = loadConfig(policyEnv({ [CONFIG_ENV_VARS.dataDir]: 'x' }));
@@ -309,6 +376,7 @@ describe('configuration objects stay frozen', () => {
     expect(Object.isFrozen(config.recovery)).toBe(true);
     expect(Object.isFrozen(config.scheduler)).toBe(true);
     expect(Object.isFrozen(config.ingress)).toBe(true);
+    expect(Object.isFrozen(config.notifications)).toBe(true);
   });
 });
 
@@ -320,6 +388,7 @@ describe('error code set', () => {
       'recovery_incomplete',
       'event_bus_start_failed',
       'scheduler_start_failed',
+      'notification_start_failed',
     ]) {
       expect(DAEMON_ERROR_CODES).toContain(code);
     }

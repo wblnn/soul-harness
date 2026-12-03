@@ -56,6 +56,14 @@ const status: StatusView = {
   personaLifecycleAssembled: true,
   recovery: null,
   scheduler: null,
+  notifications: {
+    assembled: true,
+    dispatcher: { state: 'running', activeClaims: 0 },
+    retention: { state: 'running', lastRun: null },
+    projection: 'assembled',
+    operations: 'assembled',
+    capacity: { configuredMaxRows: 1_000_000, lastObservedRows: null },
+  },
   components: {
     personaLifecycle: { assembled: true, autoStarted: false },
     eventBus: { assembled: true, initialized: true, transport: 'none', acceptsInput: false },

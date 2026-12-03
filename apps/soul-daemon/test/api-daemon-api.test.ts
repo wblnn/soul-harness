@@ -236,6 +236,7 @@ describe('DaemonApi facade boundary', () => {
       personaLifecycleAssembled: true,
       recovery: null,
       scheduler: null,
+      notifications: undefined,
       components: {},
       capabilities: {},
     });
