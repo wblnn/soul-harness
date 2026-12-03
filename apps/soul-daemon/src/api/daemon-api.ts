@@ -20,7 +20,7 @@ import {
 } from '@soul-harness/persistence';
 import type { PersonaLifecycle, PersonaSnapshot } from '@soul-harness/runtime';
 
-import type { DaemonStatus } from '../daemon.js';
+import type { DaemonStatus, NotificationSubsystemStatus } from '../daemon.js';
 import {
   EVENT_STATUS_VALUES,
   type EventId,
@@ -73,6 +73,7 @@ export interface StatusView {
   readonly personaLifecycleAssembled: DaemonStatus['personaLifecycleAssembled'];
   readonly recovery: DaemonStatus['recovery'];
   readonly scheduler: DaemonStatus['scheduler'];
+  readonly notifications: NotificationSubsystemStatus;
   readonly components: DaemonStatus['components'];
   readonly capabilities: DaemonStatus['capabilities'];
 }
@@ -182,6 +183,7 @@ function toStatusView(status: DaemonStatus): StatusView {
     personaLifecycleAssembled: status.personaLifecycleAssembled,
     recovery: status.recovery,
     scheduler: status.scheduler,
+    notifications: status.notifications,
     components: status.components,
     capabilities: status.capabilities,
   };

@@ -37,17 +37,24 @@ import {
   verifySchema,
   type Store,
 } from '@soul-harness/persistence';
-import type { SchedulerStats } from '@soul-harness/runtime';
+import type {
+  NotificationDispatcherState,
+  RetentionCoordinatorState,
+  RetentionRunReport,
+  SchedulerStats,
+} from '@soul-harness/runtime';
 
 import type { DaemonConfig } from './config.js';
 import {
   adaptRecoveryLogger,
   adaptRuntimeLogger,
   createDaemonIngress,
+  createDaemonNotifications,
   createDaemonScheduler,
   runPersonaRecovery,
   runRuntimeRecovery,
   toRuntimeNow,
+  type DaemonNotificationComponents,
   type PersonaRecoveryOutcome,
 } from './components.js';
 import { ensureDataDir } from './data-dir.js';
@@ -115,6 +122,24 @@ export interface StopReport {
   readonly steps: readonly StepOutcome[];
 }
 
+export interface NotificationSubsystemStatus {
+  readonly assembled: boolean;
+  readonly dispatcher: {
+    readonly state: NotificationDispatcherState;
+    readonly activeClaims: number;
+  } | null;
+  readonly retention: {
+    readonly state: RetentionCoordinatorState;
+    readonly lastRun: RetentionRunReport | null;
+  } | null;
+  readonly projection: 'assembled' | 'absent';
+  readonly operations: 'assembled' | 'absent';
+  readonly capacity: {
+    readonly configuredMaxRows: number;
+    readonly lastObservedRows: number | null;
+  };
+}
+
 export interface DaemonStatus {
   readonly phase: DaemonPhase;
   readonly pid: number;
@@ -127,6 +152,7 @@ export interface DaemonStatus {
   readonly personaLifecycleAssembled: boolean;
   readonly recovery: DaemonRecoverySummary | null;
   readonly scheduler: SchedulerStats | null;
+  readonly notifications: NotificationSubsystemStatus;
   readonly components: DaemonComponentSurface;
   readonly capabilities: RuntimeCapabilitySurface;
 }
@@ -188,6 +214,7 @@ export class SoulDaemon {
   #apiCloseCause: unknown = undefined;
   #ingress: ReturnType<typeof createDaemonIngress> | null = null;
   #scheduler: ReturnType<typeof createDaemonScheduler> | null = null;
+  #notifications: DaemonNotificationComponents | null = null;
   #surface: DaemonRuntimeSurface = CURRENT_RUNTIME_SURFACE;
   #recovery: DaemonRecoverySummary | null = null;
   #recoveryAbort: AbortController | null = null;
@@ -198,6 +225,7 @@ export class SoulDaemon {
   #stopPromise: Promise<StopReport> | null = null;
   #lastStopReport: StopReport | null = null;
   #schedulerStopFailed = false;
+  #notificationStopFailed = false;
   /** `Store.close()` threw. A later pass must not call `lock.release()`. */
   #storeCloseFailed = false;
 
@@ -229,8 +257,32 @@ export class SoulDaemon {
       personaLifecycleAssembled: this.#lifecycle !== null,
       recovery: this.#recovery,
       scheduler: this.#scheduler?.stats() ?? null,
+      notifications: this.#notificationStatus(),
       components: this.#surface.components,
       capabilities: this.#surface.capabilities,
+    };
+  }
+
+  #notificationStatus(): NotificationSubsystemStatus {
+    const components = this.#notifications;
+    const dispatcher = components?.dispatcher.stats() ?? null;
+    const retention = components?.retention.stats() ?? null;
+    const lastRun = retention?.lastRun ?? null;
+    const lastObservedRows =
+      lastRun === null ? null : lastRun.reports.reduce((sum, report) => sum + report.totalRows, 0);
+    return {
+      assembled: components !== null,
+      dispatcher:
+        dispatcher === null
+          ? null
+          : { state: dispatcher.state, activeClaims: dispatcher.activeClaims },
+      retention: retention === null ? null : { state: retention.state, lastRun: retention.lastRun },
+      projection: components === null ? 'absent' : 'assembled',
+      operations: components === null ? 'absent' : 'assembled',
+      capacity: {
+        configuredMaxRows: this.#config.notifications.capacityRows,
+        lastObservedRows,
+      },
     };
   }
 
@@ -375,6 +427,15 @@ export class SoulDaemon {
       // Running. The scheduler is running and still has no handlers.
       this.#enter('RUNNING');
       this.#startedAt = this.#clock().toISOString();
+      try {
+        this.#startNotifications();
+      } catch (error) {
+        this.#throwAssemblyFailure(
+          error,
+          'notification_start_failed',
+          'notification components failed to start',
+        );
+      }
       const surface = this.#surface;
       this.#logger.info('daemon_running', {
         dataDir,
@@ -471,9 +532,17 @@ export class SoulDaemon {
 
     this.#closeIngress(steps);
     const schedulerFailed = await this.#stopScheduler(steps);
-    if (schedulerFailed || this.#schedulerStopFailed) {
-      // The scheduler may still be inside the store. Do not close it and do
-      // not drop the lock just because stop rejected.
+    // Stop the notification boundary even when the scheduler rejected. It
+    // still drains before the Store can close; the Store remains protected.
+    const notificationFailed = await this.#stopNotifications(steps);
+    if (
+      schedulerFailed ||
+      this.#schedulerStopFailed ||
+      notificationFailed ||
+      this.#notificationStopFailed
+    ) {
+      // A failing component may still be inside the store. Do not close it and
+      // do not drop the lock.
       throw this.#rejectShutdown(steps);
     }
 
@@ -552,7 +621,14 @@ export class SoulDaemon {
     const apiCloseFailed = await this.#closeApi(outcomes);
     this.#closeIngress(outcomes);
     const schedulerFailed = await this.#stopScheduler(outcomes);
-    if (!apiCloseFailed && !schedulerFailed && !this.#schedulerStopFailed) {
+    const notificationFailed = await this.#stopNotifications(outcomes);
+    if (
+      !apiCloseFailed &&
+      !schedulerFailed &&
+      !this.#schedulerStopFailed &&
+      !notificationFailed &&
+      !this.#notificationStopFailed
+    ) {
       this.#releaseStoreAndLock(outcomes);
     }
     return outcomes;
@@ -592,6 +668,41 @@ export class SoulDaemon {
       this.#schedulerStopFailed = true;
       return true;
     }
+  }
+
+  /**
+   * Dispatcher first (drain in-flight), then the synchronous retention
+   * coordinator. A failure keeps the Store and Lock protected, exactly like a
+   * scheduler stop failure.
+   */
+  async #stopNotifications(outcomes: StepOutcome[]): Promise<boolean> {
+    const components = this.#notifications;
+    this.#notifications = null;
+    if (components === null) {
+      return false;
+    }
+    let failed = false;
+    try {
+      await components.dispatcher.stop();
+      outcomes.push({ step: 'notification_dispatcher', status: 'ok' });
+    } catch (error) {
+      const code = isDaemonError(error) ? error.code : 'shutdown_failed';
+      outcomes.push({ step: 'notification_dispatcher', status: 'failed', code });
+      this.#logger.error('cleanup_failed', { step: 'notification_dispatcher', code });
+      this.#notificationStopFailed = true;
+      failed = true;
+    }
+    try {
+      components.retention.stop();
+      outcomes.push({ step: 'notification_retention', status: 'ok' });
+    } catch (error) {
+      const code = isDaemonError(error) ? error.code : 'shutdown_failed';
+      outcomes.push({ step: 'notification_retention', status: 'failed', code });
+      this.#logger.error('cleanup_failed', { step: 'notification_retention', code });
+      this.#notificationStopFailed = true;
+      failed = true;
+    }
+    return failed;
   }
 
   /**
@@ -663,8 +774,30 @@ export class SoulDaemon {
     return error;
   }
 
+  #startNotifications(): void {
+    const components = this.#notifications;
+    if (components === null) {
+      throw new DaemonError(
+        'notification_start_failed',
+        'notification components are not assembled',
+      );
+    }
+    components.dispatcher.start();
+    this.#logger.info('step_ok', {
+      step: 'notification_dispatcher',
+      state: components.dispatcher.stats().state,
+      activeClaims: components.dispatcher.stats().activeClaims,
+    });
+    components.retention.start();
+    this.#logger.info('step_ok', {
+      step: 'notification_retention',
+      state: components.retention.stats().state,
+    });
+  }
+
   /**
-   * Ingress, then scheduler. The surface is published only after `start()`.
+   * Ingress, scheduler, notification components, then API. The notification
+   * components are assembled here but started only after RUNNING is entered.
    * Boundaries sit before each component so a stop does not continue.
    */
   async #assembleReady(store: Store): Promise<void> {
@@ -715,6 +848,32 @@ export class SoulDaemon {
     });
 
     await this.#boundary();
+    try {
+      this.#notifications = createDaemonNotifications({
+        store,
+        logger,
+        now,
+        notifications: this.#config.notifications,
+      });
+    } catch (error) {
+      this.#throwAssemblyFailure(
+        error,
+        'notification_start_failed',
+        'notification components failed to assemble',
+      );
+    }
+    this.#logger.info('step_ok', {
+      step: 'notification_projection',
+      state: 'assembled',
+      externalProtocol: 'none',
+    });
+    this.#logger.info('step_ok', {
+      step: 'notification_operations',
+      state: 'assembled',
+      httpExposure: 'none',
+    });
+    await this.#boundary();
+
     this.#surface = API_ASSEMBLED_SURFACE;
     try {
       const repositories = createRepositories(store);
@@ -765,7 +924,11 @@ export class SoulDaemon {
 
   #throwAssemblyFailure(
     error: unknown,
-    code: 'event_bus_start_failed' | 'scheduler_start_failed' | 'http_api_start_failed',
+    code:
+      | 'event_bus_start_failed'
+      | 'scheduler_start_failed'
+      | 'notification_start_failed'
+      | 'http_api_start_failed',
     message: string,
   ): never {
     if (this.#stopRequested) {

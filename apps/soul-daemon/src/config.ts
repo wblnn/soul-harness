@@ -33,6 +33,17 @@ export const CONFIG_ENV_VARS = {
   ingressQueueCapacity: 'SOUL_INGRESS_QUEUE_CAPACITY',
   ingressBufferTtlMs: 'SOUL_INGRESS_BUFFER_TTL_MS',
   ingressPersonaCapacity: 'SOUL_INGRESS_PERSONA_CAPACITY',
+  notificationLeaseMs: 'SOUL_NOTIFICATION_LEASE_MS',
+  notificationMaxAttempts: 'SOUL_NOTIFICATION_MAX_ATTEMPTS',
+  notificationRetryBaseMs: 'SOUL_NOTIFICATION_RETRY_BASE_MS',
+  notificationRetryMaxMs: 'SOUL_NOTIFICATION_RETRY_MAX_MS',
+  notificationPollMs: 'SOUL_NOTIFICATION_POLL_MS',
+  notificationTtlMs: 'SOUL_NOTIFICATION_TTL_MS',
+  notificationRetentionMaxRows: 'SOUL_NOTIFICATION_RETENTION_MAX_ROWS',
+  notificationRetentionPollMs: 'SOUL_NOTIFICATION_RETENTION_POLL_MS',
+  notificationCapacityRows: 'SOUL_NOTIFICATION_CAPACITY_ROWS',
+  notificationProjectionMaxPending: 'SOUL_NOTIFICATION_PROJECTION_MAX_PENDING',
+  notificationProjectionMaxReorder: 'SOUL_NOTIFICATION_PROJECTION_MAX_REORDER',
 } as const;
 
 export const CONFIG_LIMITS = {
@@ -47,6 +58,17 @@ export const CONFIG_LIMITS = {
   ingressQueueCapacity: { min: 1, max: 1_000_000, fallback: 256 },
   ingressBufferTtlMs: { min: 1, max: 86_400_000, fallback: 300_000 },
   ingressPersonaCapacity: { min: 1, max: 1_024, fallback: 8 },
+  notificationLeaseMs: { min: 100, max: 600_000, fallback: 30_000 },
+  notificationMaxAttempts: { min: 1, max: 100, fallback: 5 },
+  notificationRetryBaseMs: { min: 0, max: 86_400_000, fallback: 1_000 },
+  notificationRetryMaxMs: { min: 0, max: 86_400_000, fallback: 60_000 },
+  notificationPollMs: { min: 10, max: 60_000, fallback: 250 },
+  notificationTtlMs: { min: 1_000, max: 2_147_483_647, fallback: 604_800_000 },
+  notificationRetentionMaxRows: { min: 1, max: 100_000, fallback: 500 },
+  notificationRetentionPollMs: { min: 1_000, max: 86_400_000, fallback: 60_000 },
+  notificationCapacityRows: { min: 1, max: 10_000_000, fallback: 1_000_000 },
+  notificationProjectionMaxPending: { min: 1, max: 100_000, fallback: 256 },
+  notificationProjectionMaxReorder: { min: 0, max: 100_000, fallback: 32 },
 } as const;
 
 /**
@@ -79,6 +101,32 @@ export interface IngressConfig {
   readonly personaAdmissionCapacity: number;
 }
 
+export interface NotificationDispatcherConfig {
+  readonly leaseMs: number;
+  readonly maxAttempts: number;
+  readonly retryBaseMs: number;
+  readonly retryMaxMs: number;
+  readonly pollIntervalMs: number;
+}
+
+export interface NotificationRetentionConfig {
+  readonly ttlMs: number;
+  readonly maxRows: number;
+  readonly pollIntervalMs: number;
+}
+
+export interface NotificationProjectionConfig {
+  readonly maxPendingPerPersona: number;
+  readonly maxReorderPerPersona: number;
+}
+
+export interface NotificationConfig {
+  readonly dispatcher: NotificationDispatcherConfig;
+  readonly retention: NotificationRetentionConfig;
+  readonly projection: NotificationProjectionConfig;
+  readonly capacityRows: number;
+}
+
 export interface DaemonConfig {
   /** Absolute path of the data directory; the instance lock is scoped to it. */
   readonly dataDir: string;
@@ -92,6 +140,7 @@ export interface DaemonConfig {
   readonly recovery: RecoveryConfig;
   readonly scheduler: SchedulerConfig;
   readonly ingress: IngressConfig;
+  readonly notifications: NotificationConfig;
 }
 
 interface IntBound {
@@ -269,6 +318,77 @@ export function loadConfig(
     ),
   });
 
+  const notifications: NotificationConfig = Object.freeze({
+    dispatcher: Object.freeze({
+      leaseMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationLeaseMs,
+        CONFIG_LIMITS.notificationLeaseMs,
+      ),
+      maxAttempts: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationMaxAttempts,
+        CONFIG_LIMITS.notificationMaxAttempts,
+      ),
+      retryBaseMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationRetryBaseMs,
+        CONFIG_LIMITS.notificationRetryBaseMs,
+      ),
+      retryMaxMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationRetryMaxMs,
+        CONFIG_LIMITS.notificationRetryMaxMs,
+      ),
+      pollIntervalMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationPollMs,
+        CONFIG_LIMITS.notificationPollMs,
+      ),
+    }),
+    retention: Object.freeze({
+      ttlMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationTtlMs,
+        CONFIG_LIMITS.notificationTtlMs,
+      ),
+      maxRows: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationRetentionMaxRows,
+        CONFIG_LIMITS.notificationRetentionMaxRows,
+      ),
+      pollIntervalMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationRetentionPollMs,
+        CONFIG_LIMITS.notificationRetentionPollMs,
+      ),
+    }),
+    projection: Object.freeze({
+      maxPendingPerPersona: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationProjectionMaxPending,
+        CONFIG_LIMITS.notificationProjectionMaxPending,
+      ),
+      maxReorderPerPersona: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationProjectionMaxReorder,
+        CONFIG_LIMITS.notificationProjectionMaxReorder,
+      ),
+    }),
+    capacityRows: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.notificationCapacityRows,
+      CONFIG_LIMITS.notificationCapacityRows,
+    ),
+  });
+  if (notifications.dispatcher.retryMaxMs < notifications.dispatcher.retryBaseMs) {
+    throw new DaemonError(
+      'config_invalid',
+      `${CONFIG_ENV_VARS.notificationRetryMaxMs} must be greater than or equal to ${CONFIG_ENV_VARS.notificationRetryBaseMs}`,
+      { details: { variable: CONFIG_ENV_VARS.notificationRetryMaxMs } },
+    );
+  }
+
   return Object.freeze({
     dataDir,
     logLevel,
@@ -277,5 +397,6 @@ export function loadConfig(
     recovery,
     scheduler,
     ingress,
+    notifications,
   });
 }

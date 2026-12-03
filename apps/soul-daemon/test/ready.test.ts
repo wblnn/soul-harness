@@ -115,6 +115,8 @@ describe('READY assembly', () => {
       expect(report.steps.map((step) => step.step)).toStrictEqual([
         'event_bus',
         'scheduler',
+        'notification_dispatcher',
+        'notification_retention',
         'http_api',
         'sqlite_open',
         'instance_lock',

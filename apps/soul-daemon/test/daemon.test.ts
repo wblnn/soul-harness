@@ -117,6 +117,14 @@ describe('startup', () => {
       activeHandlers: 0,
       activeUnits: 0,
     });
+    expect(daemon.status.notifications).toEqual({
+      assembled: true,
+      dispatcher: { state: 'running', activeClaims: 0 },
+      retention: { state: 'running', lastRun: expect.any(Object) },
+      projection: 'assembled',
+      operations: 'assembled',
+      capacity: { configuredMaxRows: 1_000_000, lastObservedRows: 0 },
+    });
     expect(daemon.status.bootId).toBe(report.bootId);
     expect(lock['bootToken']).toBe(report.bootId);
 
@@ -259,6 +267,8 @@ describe('shutdown', () => {
     expect(report.steps.map((step) => step.step)).toStrictEqual([
       'event_bus',
       'scheduler',
+      'notification_dispatcher',
+      'notification_retention',
       'http_api',
       'sqlite_open',
       'instance_lock',
