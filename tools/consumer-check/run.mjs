@@ -61,8 +61,11 @@ try {
   const store = openStore({ file: join(dir, 'soul.db') });
 
   const result = migrate(store);
-  assert.deepEqual(result.applied, [1, 2, 3], 'the shipped migrations must apply');
-  assert.equal(result.currentVersion, 3);
+  const expectedMigrations = persistence
+    .loadMigrationsFromDir(persistence.defaultMigrationsDir())
+    .map((migration) => migration.version);
+  assert.deepEqual(result.applied, expectedMigrations, 'the shipped migrations must apply');
+  assert.equal(result.currentVersion, expectedMigrations.at(-1));
 
   const repos = createRepositories(store);
   repos.personas.insert({

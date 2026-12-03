@@ -71,6 +71,8 @@ const ALLOWED_LOG_KEYS: ReadonlySet<string> = new Set([
   'code',
   'currentVersion',
   'candidate',
+  'configuredMaxRows',
+  'criticalPercent',
   'dataDir',
   'databaseFile',
   'drained',
@@ -89,6 +91,7 @@ const ALLOWED_LOG_KEYS: ReadonlySet<string> = new Set([
   'handlers',
   'healthEndpoint',
   'httpApi',
+  'lastObservedRows',
   'lockPath',
   'lockPid',
   'logLevel',
@@ -141,7 +144,9 @@ const ALLOWED_LOG_KEYS: ReadonlySet<string> = new Set([
   'to',
   'transport',
   'unit',
+  'utilizationRatio',
   'version',
+  'warnPercent',
 ]);
 
 /** Allowlisted names that still must never carry a value. */
@@ -185,6 +190,9 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'ingress.ttl_retry_failed',
   'ingress.ttl_retry_unscheduled',
   'notification_ack_write_failed',
+  'notification_capacity_critical',
+  'notification_capacity_recovered',
+  'notification_capacity_warn',
   'notification_acknowledged',
   'notification_claim_failed',
   'notification_claim_idle',

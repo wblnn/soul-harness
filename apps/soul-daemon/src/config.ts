@@ -42,6 +42,8 @@ export const CONFIG_ENV_VARS = {
   notificationRetentionMaxRows: 'SOUL_NOTIFICATION_RETENTION_MAX_ROWS',
   notificationRetentionPollMs: 'SOUL_NOTIFICATION_RETENTION_POLL_MS',
   notificationCapacityRows: 'SOUL_NOTIFICATION_CAPACITY_ROWS',
+  notificationCapacityWarnPercent: 'SOUL_NOTIFICATION_CAPACITY_WARN_PERCENT',
+  notificationCapacityCriticalPercent: 'SOUL_NOTIFICATION_CAPACITY_CRITICAL_PERCENT',
   notificationProjectionMaxPending: 'SOUL_NOTIFICATION_PROJECTION_MAX_PENDING',
   notificationProjectionMaxReorder: 'SOUL_NOTIFICATION_PROJECTION_MAX_REORDER',
 } as const;
@@ -67,6 +69,8 @@ export const CONFIG_LIMITS = {
   notificationRetentionMaxRows: { min: 1, max: 100_000, fallback: 500 },
   notificationRetentionPollMs: { min: 1_000, max: 86_400_000, fallback: 60_000 },
   notificationCapacityRows: { min: 1, max: 10_000_000, fallback: 1_000_000 },
+  notificationCapacityWarnPercent: { min: 1, max: 100, fallback: 70 },
+  notificationCapacityCriticalPercent: { min: 1, max: 100, fallback: 85 },
   notificationProjectionMaxPending: { min: 1, max: 100_000, fallback: 256 },
   notificationProjectionMaxReorder: { min: 0, max: 100_000, fallback: 32 },
 } as const;
@@ -125,6 +129,8 @@ export interface NotificationConfig {
   readonly retention: NotificationRetentionConfig;
   readonly projection: NotificationProjectionConfig;
   readonly capacityRows: number;
+  readonly capacityWarnPercent: number;
+  readonly capacityCriticalPercent: number;
 }
 
 export interface DaemonConfig {
@@ -380,7 +386,24 @@ export function loadConfig(
       CONFIG_ENV_VARS.notificationCapacityRows,
       CONFIG_LIMITS.notificationCapacityRows,
     ),
+    capacityWarnPercent: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.notificationCapacityWarnPercent,
+      CONFIG_LIMITS.notificationCapacityWarnPercent,
+    ),
+    capacityCriticalPercent: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.notificationCapacityCriticalPercent,
+      CONFIG_LIMITS.notificationCapacityCriticalPercent,
+    ),
   });
+  if (notifications.capacityCriticalPercent <= notifications.capacityWarnPercent) {
+    throw new DaemonError(
+      'config_invalid',
+      `${CONFIG_ENV_VARS.notificationCapacityCriticalPercent} must be greater than ${CONFIG_ENV_VARS.notificationCapacityWarnPercent}`,
+      { details: { variable: CONFIG_ENV_VARS.notificationCapacityCriticalPercent } },
+    );
+  }
   if (notifications.dispatcher.retryMaxMs < notifications.dispatcher.retryBaseMs) {
     throw new DaemonError(
       'config_invalid',

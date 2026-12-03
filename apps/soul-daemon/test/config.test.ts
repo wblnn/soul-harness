@@ -315,6 +315,8 @@ describe('notification configuration', () => {
       retention: { ttlMs: 604_800_000, maxRows: 500, pollIntervalMs: 60_000 },
       projection: { maxPendingPerPersona: 256, maxReorderPerPersona: 32 },
       capacityRows: 1_000_000,
+      capacityWarnPercent: 70,
+      capacityCriticalPercent: 85,
     });
   });
 
@@ -331,6 +333,8 @@ describe('notification configuration', () => {
         [CONFIG_ENV_VARS.notificationRetentionMaxRows]: '7',
         [CONFIG_ENV_VARS.notificationRetentionPollMs]: '5000',
         [CONFIG_ENV_VARS.notificationCapacityRows]: '20',
+        [CONFIG_ENV_VARS.notificationCapacityWarnPercent]: '60',
+        [CONFIG_ENV_VARS.notificationCapacityCriticalPercent]: '90',
         [CONFIG_ENV_VARS.notificationProjectionMaxPending]: '4',
         [CONFIG_ENV_VARS.notificationProjectionMaxReorder]: '2',
       }),
@@ -346,11 +350,27 @@ describe('notification configuration', () => {
       retention: { ttlMs: 10_000, maxRows: 7, pollIntervalMs: 5_000 },
       projection: { maxPendingPerPersona: 4, maxReorderPerPersona: 2 },
       capacityRows: 20,
+      capacityWarnPercent: 60,
+      capacityCriticalPercent: 90,
     });
     expect(Object.isFrozen(config.notifications)).toBe(true);
     expect(Object.isFrozen(config.notifications.dispatcher)).toBe(true);
     expect(Object.isFrozen(config.notifications.retention)).toBe(true);
     expect(Object.isFrozen(config.notifications.projection)).toBe(true);
+  });
+
+  it('rejects a critical threshold that is not above the warning threshold', () => {
+    expect(
+      codeOf(() =>
+        loadConfig(
+          policyEnv({
+            [CONFIG_ENV_VARS.dataDir]: 'x',
+            [CONFIG_ENV_VARS.notificationCapacityWarnPercent]: '90',
+            [CONFIG_ENV_VARS.notificationCapacityCriticalPercent]: '70',
+          }),
+        ),
+      ),
+    ).toBe('config_invalid');
   });
 
   it('rejects a retry ceiling below the base delay', () => {
