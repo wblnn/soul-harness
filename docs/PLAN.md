@@ -385,7 +385,7 @@ Studio 最小页面、CLI 健康检查、单实例锁。
 
 通过标准：外部事件能进入 Daemon 并关联正确 Persona；WebSocket v2 能在权威 Snapshot 之后推送已提交 Event 状态，并支持断线重连后的 Snapshot 校准；不可信来源拿不到权限。
 
-**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准，但对应实现尚未开始：内部通知、Outbox、Dispatcher、Event Snapshot、WebSocket v2 和 Push 均未实现。当前 `soul.ws.v1` 仍只有 status-only Snapshot/Pull；不得把架构批准写成 P2 完成或功能已交付。
+**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准。内部通知机制（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查验收，代码合并于 PR #33–#39；Owner 整批书面验收仍待签署（见 [`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md) §5）。WS v2 外部协议、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与生产订阅注册仍未实现。当前 `soul.ws.v1` 仍只有 status-only Snapshot/Pull；不得把内部通知验收写成 P2 完成、v2 已交付或外部 Push 已实现。
 
 ### P3 记忆网络
 
@@ -581,6 +581,25 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 | SH-008D D3 | 是。`52549e9` 与 D3.R1 `86eab59` | D3.R1 已通过独立复审 | 已通过（随 SH-008D 整批验收） |
 | SH-008D D4 | 是。`8c10f39` 与 D4.R1 `4f290e8` | 已通过独立复审（实施方报告不是复审结论） | SH-008D 整批验收通过 |
 | SH-008E | 是。E1–E5、AUDIT-001、E6 已实施/合并 | 整批等待最终独立验收签署，不把实施方报告当作独立复审 | 整批等待最终独立验收签署 |
+
+### CA-OPEN-01 P2 通知基础设施（E1–E6）
+
+本节与 SH-008E / SH-009 分开记。三列状态是：代码已合并、独立审查、Owner 整批验收。
+
+| 批次 | 代码已合并 | 独立审查 | Owner 整批验收 |
+|---|---|---|---|
+| E1 — Schema / 原子写入 | 是。PR #33 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E2 — Dispatcher / Lease / ACK | 是。PR #34 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E3 — Retention / Gap / DLQ pin | 是。PR #35 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E4 — Resync / DLQ disposition / delete | 是。PR #36 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E5 — Projection consumer boundary | 是。PR #37 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E6a — Daemon assembly / lifecycle / config / status | 是。PR #38 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+| E6b — Capacity alerts / fault hardening / version de-hardcoding | 是。PR #39 | PASS（验收台账 #205–#229） | 待整批书面签署 |
+
+- 批次验收记录：[`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md)。
+- Owner 整批验收：**待书面签署**，见该记录 §5。独立审查 PASS 不等于 Owner 已签署整批验收。
+- E6c 的管理 HTTP / Bearer / resync-skip-delete 路由、真实外部 v2 consumer、Event Snapshot 查询与生产订阅注册仍**未实现**，不在本表“已合并”范围内。
+- 本表不改变 SH-008E 的“整批等待最终独立验收签署”，也不改变 SH-009 的“整批尚未验收”。
 
 ### C1–C4 全仓修正
 
