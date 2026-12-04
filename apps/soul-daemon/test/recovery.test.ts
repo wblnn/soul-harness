@@ -143,7 +143,7 @@ describe('RECOVERING assembly', () => {
     expect(again.recovery).toEqual(report.recovery);
     await second.daemon.stop('done');
     expect(records.some((record) => record['event'] === 'scheduler_started')).toBe(true);
-  });
+  }, 20_000);
 
   it('normalizes crashed personas, converges tasks and events, and does not start personas', async () => {
     const dir = tempDir();

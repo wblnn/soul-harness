@@ -86,6 +86,8 @@ export interface DaemonOptions {
   readonly config: DaemonConfig;
   readonly logger: Logger;
   readonly clock?: () => Date;
+  /** Test seam / future assembly override; production uses the component factory. */
+  readonly createNotifications?: typeof createDaemonNotifications;
 }
 
 export interface StepOutcome {
@@ -122,6 +124,44 @@ export interface StopReport {
   readonly steps: readonly StepOutcome[];
 }
 
+export type NotificationCapacityLevel = 'normal' | 'warn' | 'critical';
+
+export interface NotificationCapacityEvaluation {
+  readonly configuredMaxRows: number;
+  readonly lastObservedRows: number | null;
+  readonly utilizationRatio: number;
+  readonly level: NotificationCapacityLevel;
+  readonly warnPercent: number;
+  readonly criticalPercent: number;
+}
+
+/** Pure, read-only soft-capacity evaluation. This is not a hard-cap gate. */
+export function evaluateNotificationCapacity(input: {
+  readonly lastObservedRows: number | null;
+  readonly configuredMaxRows: number;
+  readonly warnPercent: number;
+  readonly criticalPercent: number;
+}): NotificationCapacityEvaluation {
+  const rows = input.lastObservedRows;
+  const ratio =
+    rows === null || input.configuredMaxRows <= 0 ? 0 : Math.max(0, rows / input.configuredMaxRows);
+  const percent = ratio * 100;
+  const level: NotificationCapacityLevel =
+    percent >= input.criticalPercent
+      ? 'critical'
+      : percent >= input.warnPercent
+        ? 'warn'
+        : 'normal';
+  return {
+    configuredMaxRows: input.configuredMaxRows,
+    lastObservedRows: rows,
+    utilizationRatio: ratio,
+    level,
+    warnPercent: input.warnPercent,
+    criticalPercent: input.criticalPercent,
+  };
+}
+
 export interface NotificationSubsystemStatus {
   readonly assembled: boolean;
   readonly dispatcher: {
@@ -134,10 +174,7 @@ export interface NotificationSubsystemStatus {
   } | null;
   readonly projection: 'assembled' | 'absent';
   readonly operations: 'assembled' | 'absent';
-  readonly capacity: {
-    readonly configuredMaxRows: number;
-    readonly lastObservedRows: number | null;
-  };
+  readonly capacity: NotificationCapacityEvaluation;
 }
 
 export interface DaemonStatus {
@@ -201,6 +238,7 @@ export class SoulDaemon {
   readonly #config: DaemonConfig;
   readonly #logger: Logger;
   readonly #clock: () => Date;
+  readonly #createNotifications: typeof createDaemonNotifications;
 
   #phase: DaemonPhase = 'BOOTING';
   #resources: Resource[] = [];
@@ -226,6 +264,8 @@ export class SoulDaemon {
   #lastStopReport: StopReport | null = null;
   #schedulerStopFailed = false;
   #notificationStopFailed = false;
+  #lastCapacityLevel: NotificationCapacityLevel = 'normal';
+  #capacityTimer: ReturnType<typeof setInterval> | null = null;
   /** `Store.close()` threw. A later pass must not call `lock.release()`. */
   #storeCloseFailed = false;
 
@@ -235,6 +275,7 @@ export class SoulDaemon {
     this.#config = options.config;
     this.#logger = options.logger;
     this.#clock = options.clock ?? ((): Date => new Date());
+    this.#createNotifications = options.createNotifications ?? createDaemonNotifications;
     // A shutdown rejection is reported to whoever awaits `whenStopped()`; this
     // handler only prevents an unhandled-rejection crash when nobody does.
     this.#shutdownDone.promise.catch(() => undefined);
@@ -270,6 +311,29 @@ export class SoulDaemon {
     const lastRun = retention?.lastRun ?? null;
     const lastObservedRows =
       lastRun === null ? null : lastRun.reports.reduce((sum, report) => sum + report.totalRows, 0);
+    const capacity = evaluateNotificationCapacity({
+      lastObservedRows,
+      configuredMaxRows: this.#config.notifications.capacityRows,
+      warnPercent: this.#config.notifications.capacityWarnPercent,
+      criticalPercent: this.#config.notifications.capacityCriticalPercent,
+    });
+    if (capacity.level !== this.#lastCapacityLevel) {
+      const fields = {
+        lastObservedRows,
+        configuredMaxRows: capacity.configuredMaxRows,
+        utilizationRatio: capacity.utilizationRatio,
+        warnPercent: capacity.warnPercent,
+        criticalPercent: capacity.criticalPercent,
+      };
+      if (capacity.level === 'critical') {
+        this.#logger.error('notification_capacity_critical', fields);
+      } else if (capacity.level === 'warn') {
+        this.#logger.warn('notification_capacity_warn', fields);
+      } else {
+        this.#logger.info('notification_capacity_recovered', fields);
+      }
+      this.#lastCapacityLevel = capacity.level;
+    }
     return {
       assembled: components !== null,
       dispatcher:
@@ -279,10 +343,7 @@ export class SoulDaemon {
       retention: retention === null ? null : { state: retention.state, lastRun: retention.lastRun },
       projection: components === null ? 'absent' : 'assembled',
       operations: components === null ? 'absent' : 'assembled',
-      capacity: {
-        configuredMaxRows: this.#config.notifications.capacityRows,
-        lastObservedRows,
-      },
+      capacity,
     };
   }
 
@@ -676,6 +737,10 @@ export class SoulDaemon {
    * scheduler stop failure.
    */
   async #stopNotifications(outcomes: StepOutcome[]): Promise<boolean> {
+    if (this.#capacityTimer !== null) {
+      clearInterval(this.#capacityTimer);
+      this.#capacityTimer = null;
+    }
     const components = this.#notifications;
     this.#notifications = null;
     if (components === null) {
@@ -793,6 +858,26 @@ export class SoulDaemon {
       step: 'notification_retention',
       state: components.retention.stats().state,
     });
+    this.#startCapacityMonitor();
+  }
+
+  /**
+   * Capacity alerts must not depend on someone calling /v1/status. Evaluate
+   * once after retention startup and on a process-local timer thereafter.
+   */
+  #startCapacityMonitor(): void {
+    this.#notificationStatus();
+    const timer = setInterval(() => {
+      try {
+        this.#notificationStatus();
+      } catch (error) {
+        this.#logger.error('notification_capacity_check_failed', {
+          code: isDaemonError(error) ? error.code : 'shutdown_failed',
+        });
+      }
+    }, this.#config.notifications.capacityPollMs);
+    timer.unref?.();
+    this.#capacityTimer = timer;
   }
 
   /**
@@ -849,7 +934,7 @@ export class SoulDaemon {
 
     await this.#boundary();
     try {
-      this.#notifications = createDaemonNotifications({
+      this.#notifications = this.#createNotifications({
         store,
         logger,
         now,

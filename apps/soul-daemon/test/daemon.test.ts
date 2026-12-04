@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 
+import { defaultMigrationsDir, loadMigrationsFromDir } from '@soul-harness/persistence';
+
 import { loadConfig } from '../src/config.js';
 import { SoulDaemon } from '../src/daemon.js';
 import { isDaemonError } from '../src/errors.js';
@@ -17,6 +19,10 @@ import {
 } from './helpers/harness.js';
 
 const dirs: string[] = [];
+const MIGRATION_VERSIONS = loadMigrationsFromDir(defaultMigrationsDir()).map(
+  (migration) => migration.version,
+);
+const LATEST_MIGRATION = MIGRATION_VERSIONS[MIGRATION_VERSIONS.length - 1];
 
 afterEach(() => {
   while (dirs.length > 0) {
@@ -50,8 +56,8 @@ describe('startup', () => {
     const report = await daemon.start();
 
     expect(report.phase).toBe('RUNNING');
-    expect(report.appliedMigrations).toStrictEqual([1, 2, 3]);
-    expect(report.currentVersion).toBe(3);
+    expect(report.appliedMigrations).toStrictEqual(MIGRATION_VERSIONS);
+    expect(report.currentVersion).toBe(LATEST_MIGRATION);
     expect(existsSync(join(dir, 'soul.db'))).toBe(true);
 
     const tokenPath = join(dir, API_TOKEN_FILE_NAME);
@@ -123,7 +129,14 @@ describe('startup', () => {
       retention: { state: 'running', lastRun: expect.any(Object) },
       projection: 'assembled',
       operations: 'assembled',
-      capacity: { configuredMaxRows: 1_000_000, lastObservedRows: 0 },
+      capacity: {
+        configuredMaxRows: 1_000_000,
+        lastObservedRows: 0,
+        utilizationRatio: 0,
+        level: 'normal',
+        warnPercent: 70,
+        criticalPercent: 85,
+      },
     });
     expect(daemon.status.bootId).toBe(report.bootId);
     expect(lock['bootToken']).toBe(report.bootId);
@@ -335,7 +348,7 @@ describe('shutdown', () => {
     const second = makeDaemon(dir);
     const report = await second.daemon.start();
     expect(report.appliedMigrations).toStrictEqual([]);
-    expect(report.currentVersion).toBe(3);
+    expect(report.currentVersion).toBe(LATEST_MIGRATION);
 
     await second.daemon.stop('second');
   });

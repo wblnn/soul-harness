@@ -706,7 +706,7 @@ describe('real process lifecycle', { timeout: TEST_TIMEOUT }, () => {
 
       const restarted = spawnDaemon({ env: { SOUL_DATA_DIR: dir } });
       daemons.push(restarted);
-      await restarted.waitFor((record) => isPhase(record, 'RUNNING'));
+      await restarted.waitFor((record) => record['event'] === 'daemon_running');
 
       const lock = JSON.parse(readFileSync(join(dir, LOCK_FILE_NAME), 'utf8')) as Record<
         string,

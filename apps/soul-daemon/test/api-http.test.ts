@@ -62,7 +62,14 @@ const status: StatusView = {
     retention: { state: 'running', lastRun: null },
     projection: 'assembled',
     operations: 'assembled',
-    capacity: { configuredMaxRows: 1_000_000, lastObservedRows: null },
+    capacity: {
+      configuredMaxRows: 1_000_000,
+      lastObservedRows: null,
+      utilizationRatio: 0,
+      level: 'normal',
+      warnPercent: 70,
+      criticalPercent: 85,
+    },
   },
   components: {
     personaLifecycle: { assembled: true, autoStarted: false },
