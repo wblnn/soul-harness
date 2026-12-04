@@ -190,6 +190,7 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'ingress.ttl_retry_failed',
   'ingress.ttl_retry_unscheduled',
   'notification_ack_write_failed',
+  'notification_capacity_check_failed',
   'notification_capacity_critical',
   'notification_capacity_recovered',
   'notification_capacity_warn',

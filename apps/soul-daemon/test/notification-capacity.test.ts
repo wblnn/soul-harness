@@ -141,6 +141,23 @@ function closeRetainedStore(store: Store, dir: string): void {
 }
 
 describe('soft notification capacity alerts', () => {
+  it('emits a capacity alert without a status query', async () => {
+    const dir = tempDir();
+    let rows = 1;
+    const { factory } = makeFactory({ rows: () => rows });
+    const { daemon, records } = makeDaemon(dir, factory, {
+      SOUL_NOTIFICATION_CAPACITY_ROWS: '10',
+      SOUL_NOTIFICATION_CAPACITY_POLL_MS: '10',
+    });
+    await daemon.start();
+    rows = 9;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(records.some((record) => record['event'] === 'notification_capacity_critical')).toBe(
+      true,
+    );
+    await daemon.stop('active-capacity-test');
+  }, 20_000);
+
   it('reports warn, critical and recovery transitions without dropping anything', async () => {
     const dir = tempDir();
     let rows = 8;

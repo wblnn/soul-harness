@@ -44,6 +44,7 @@ export const CONFIG_ENV_VARS = {
   notificationCapacityRows: 'SOUL_NOTIFICATION_CAPACITY_ROWS',
   notificationCapacityWarnPercent: 'SOUL_NOTIFICATION_CAPACITY_WARN_PERCENT',
   notificationCapacityCriticalPercent: 'SOUL_NOTIFICATION_CAPACITY_CRITICAL_PERCENT',
+  notificationCapacityPollMs: 'SOUL_NOTIFICATION_CAPACITY_POLL_MS',
   notificationProjectionMaxPending: 'SOUL_NOTIFICATION_PROJECTION_MAX_PENDING',
   notificationProjectionMaxReorder: 'SOUL_NOTIFICATION_PROJECTION_MAX_REORDER',
 } as const;
@@ -71,6 +72,7 @@ export const CONFIG_LIMITS = {
   notificationCapacityRows: { min: 1, max: 10_000_000, fallback: 1_000_000 },
   notificationCapacityWarnPercent: { min: 1, max: 100, fallback: 70 },
   notificationCapacityCriticalPercent: { min: 1, max: 100, fallback: 85 },
+  notificationCapacityPollMs: { min: 10, max: 600_000, fallback: 60_000 },
   notificationProjectionMaxPending: { min: 1, max: 100_000, fallback: 256 },
   notificationProjectionMaxReorder: { min: 0, max: 100_000, fallback: 32 },
 } as const;
@@ -131,6 +133,7 @@ export interface NotificationConfig {
   readonly capacityRows: number;
   readonly capacityWarnPercent: number;
   readonly capacityCriticalPercent: number;
+  readonly capacityPollMs: number;
 }
 
 export interface DaemonConfig {
@@ -395,6 +398,11 @@ export function loadConfig(
       env,
       CONFIG_ENV_VARS.notificationCapacityCriticalPercent,
       CONFIG_LIMITS.notificationCapacityCriticalPercent,
+    ),
+    capacityPollMs: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.notificationCapacityPollMs,
+      CONFIG_LIMITS.notificationCapacityPollMs,
     ),
   });
   if (notifications.capacityCriticalPercent <= notifications.capacityWarnPercent) {

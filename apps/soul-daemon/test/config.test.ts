@@ -317,6 +317,7 @@ describe('notification configuration', () => {
       capacityRows: 1_000_000,
       capacityWarnPercent: 70,
       capacityCriticalPercent: 85,
+      capacityPollMs: 60_000,
     });
   });
 
@@ -335,6 +336,7 @@ describe('notification configuration', () => {
         [CONFIG_ENV_VARS.notificationCapacityRows]: '20',
         [CONFIG_ENV_VARS.notificationCapacityWarnPercent]: '60',
         [CONFIG_ENV_VARS.notificationCapacityCriticalPercent]: '90',
+        [CONFIG_ENV_VARS.notificationCapacityPollMs]: '500',
         [CONFIG_ENV_VARS.notificationProjectionMaxPending]: '4',
         [CONFIG_ENV_VARS.notificationProjectionMaxReorder]: '2',
       }),
@@ -352,6 +354,7 @@ describe('notification configuration', () => {
       capacityRows: 20,
       capacityWarnPercent: 60,
       capacityCriticalPercent: 90,
+      capacityPollMs: 500,
     });
     expect(Object.isFrozen(config.notifications)).toBe(true);
     expect(Object.isFrozen(config.notifications.dispatcher)).toBe(true);

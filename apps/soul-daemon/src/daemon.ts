@@ -265,6 +265,7 @@ export class SoulDaemon {
   #schedulerStopFailed = false;
   #notificationStopFailed = false;
   #lastCapacityLevel: NotificationCapacityLevel = 'normal';
+  #capacityTimer: ReturnType<typeof setInterval> | null = null;
   /** `Store.close()` threw. A later pass must not call `lock.release()`. */
   #storeCloseFailed = false;
 
@@ -736,6 +737,10 @@ export class SoulDaemon {
    * scheduler stop failure.
    */
   async #stopNotifications(outcomes: StepOutcome[]): Promise<boolean> {
+    if (this.#capacityTimer !== null) {
+      clearInterval(this.#capacityTimer);
+      this.#capacityTimer = null;
+    }
     const components = this.#notifications;
     this.#notifications = null;
     if (components === null) {
@@ -853,6 +858,26 @@ export class SoulDaemon {
       step: 'notification_retention',
       state: components.retention.stats().state,
     });
+    this.#startCapacityMonitor();
+  }
+
+  /**
+   * Capacity alerts must not depend on someone calling /v1/status. Evaluate
+   * once after retention startup and on a process-local timer thereafter.
+   */
+  #startCapacityMonitor(): void {
+    this.#notificationStatus();
+    const timer = setInterval(() => {
+      try {
+        this.#notificationStatus();
+      } catch (error) {
+        this.#logger.error('notification_capacity_check_failed', {
+          code: isDaemonError(error) ? error.code : 'shutdown_failed',
+        });
+      }
+    }, this.#config.notifications.capacityPollMs);
+    timer.unref?.();
+    this.#capacityTimer = timer;
   }
 
   /**
