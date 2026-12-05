@@ -1,7 +1,7 @@
 # MODULES — 模块边界与依赖规则
 
 - **地位**：模块职责与依赖方向的唯一权威描述。新增跨模块依赖前必须先改本文件。
-- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio、CLI **未实现**。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
+- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批书面验收待签署；WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer 与管理 HTTP API 未实现。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio、CLI **未实现**。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
 - **原则**：不为目录完整而创建空类。模块目录先有 `README.md` 说明职责与当前状态，代码在对应阶段再写。
 
 ---
@@ -110,7 +110,8 @@
 
 - **当前已实现（v1）**：`soul.ws.v1`，status-only Snapshot/Pull；不包含 Event Push，也不含 Event Snapshot。
 - **已批准目标（v2）**：`soul.ws.v2`，Hybrid = 权威初始 Snapshot + 已提交 Event 状态 Push + Pull。v2 的 Push 消费 ADR-002 定义的内部 Event 状态通知，不直接耦合 Persistence 写事务；外部 Push 仅连接期间 best effort，断线重连后重新取得 Snapshot。
-- **未实现**：v2、Event Snapshot、内部通知消费者和 Push 均尚未实施；不得把目标协议写成当前运行能力。
+- **内部通知已实现（CA-OPEN-01 P2 E1–E6b）**：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界与容量告警已合并；独立审查 PASS，Owner 整批书面验收待签署。这里仍**不**表示外部 v2 已实现。
+- **未实现**：v2 外部协议、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与生产订阅注册；不得把内部通知或 projection 边界写成当前 v2 运行能力。
 
 这里没有外部 Stimulus transport，也没有 Token bootstrap、URL query Token 或 Cookie Token。未来可换 Windows 命名管道 / Unix socket，但**语义不变**。
 
