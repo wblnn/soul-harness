@@ -25,7 +25,7 @@ Monorepo 根工程化已完成（SH-005）。
 |---|---|---|
 | P0 | 主计划、ADR、信任边界、数据模型、生命周期、模块边界、身份协议、协作规范 | 文档主体已完成（SH-001 → SH-003.2）；**`packages/contracts` 已实现（SH-004）** |
 | P1 | Monorepo 骨架、Daemon 生命周期、Persistence、最小 API | **Monorepo（SH-005）**、**Persistence（SH-006A–D）**、**Daemon 生命周期（SH-007A）**、**SH-008D 整批验收** 已完成。SH-008E 的 E1–E5、AUDIT-001、E6 已实施/合并，整批等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已通过独立复审，E5B 文档同步已提交，等待独立复审，整批未验收。Daemon 已装配 Persona / Runtime Recovery、Ingress、Scheduler 与本地 HTTP/WS/Health；Scheduler Handler Map 为空，P1 认知循环未运行 |
-| P2 | 内部 Event 状态通知基础设施（E1–E6b）；事件接入 / Adapter SDK | 通知基础设施**已实现并通过独立审查；Owner 整批书面验收待签署**（PR #33–#39）；Owner 整批书面验收待签署。WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer、管理 HTTP API、生产注册，以及事件接入 / Adapter SDK **未实现** |
+| P2 | 内部 Event 状态通知基础设施（E1–E6b）；事件接入 / Adapter SDK | 通知基础设施**已实现并通过独立审查**（PR #33–#39）；Owner 整批书面验收待签署。WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer、管理 HTTP API、生产注册，以及事件接入 / Adapter SDK **未实现** |
 | P3+ | 记忆网络、激活、自主认知、遗忘、睡眠梦境、外部适配 | 未开始 |
 
 目录和文档存在**不代表**功能完成。任何"已实现"必须以测试与验收记录为凭。

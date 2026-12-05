@@ -588,13 +588,13 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 
 | 批次 | 代码已合并 | 独立审查 | Owner 整批验收 |
 |---|---|---|---|
-| E1 — Schema / 原子写入 | 是。PR #33 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E2 — Dispatcher / Lease / ACK | 是。PR #34 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E3 — Retention / Gap / DLQ pin | 是。PR #35 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E4 — Resync / DLQ disposition / delete | 是。PR #36 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E5 — Projection consumer boundary | 是。PR #37 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E6a — Daemon assembly / lifecycle / config / status | 是。PR #38 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
-| E6b — Capacity alerts / fault hardening / version de-hardcoding | 是。PR #39 | PASS（审查方 ChatGPT；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E1 — Schema / 原子写入 | 是。PR #33 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E2 — Dispatcher / Lease / ACK | 是。PR #34 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E3 — Retention / Gap / DLQ pin | 是。PR #35 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E4 — Resync / DLQ disposition / delete | 是。PR #36 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E5 — Projection consumer boundary | 是。PR #37 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E6a — Daemon assembly / lifecycle / config / status | 是。PR #38 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
+| E6b — Capacity alerts / fault hardening / version de-hardcoding | 是。PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待整批书面签署 |
 
 - 批次验收记录：[`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md)。
 - Owner 整批验收：**待书面签署**，见该记录 §5。独立审查 PASS 不等于 Owner 已签署整批验收。
