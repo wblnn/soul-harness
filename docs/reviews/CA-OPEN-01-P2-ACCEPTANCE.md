@@ -7,9 +7,9 @@
 
 > 本记录区分三件事：代码已合并、独立审查 PASS、Owner 整批验收。任何一列都不能替代另一列。Owner 未签署前，不得把本批写成 P2 整批验收完成。
 >
-> **证据归属**：独立审查结论来自各批审查记录（审查方：独立审查方（AI 架构审查）；日期：各批审查完成日；批次：E1–E6b；判定：PASS）。审查记录本身未入仓，本记录不伪造日期；具体模型身份未由仓库自证。CI run 只代表自动测试通过，不构成独立架构审查结论。
+> **证据归属**：独立审查结论来自各批审查记录（审查方：独立审查方（AI 架构审查）；日期：各批审查完成日；批次：E1–E6b；判定：PASS）。审查记录已归档于 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)；具体模型身份未由仓库自证。CI run 只代表自动测试通过，不构成独立架构审查结论。
 >
-> **归档状态**：各批审查结论的合并版文本待 Owner 提供后归档至 `docs/reviews/CA-OPEN-01-P2/`；在此之前不创建占位结论，也不把实施方摘要冒充独立审查记录。
+> **归档状态**：已归档 —— [`docs/reviews/CA-OPEN-01-P2/REVIEW-RECORD.md`](CA-OPEN-01-P2/REVIEW-RECORD.md)。
 
 ## 1. 范围
 
@@ -34,13 +34,13 @@
 
 | 批次 | 代码已合并 | 独立审查 | Owner 整批验收 |
 |---|---|---|---|
-| E1 | PR #33 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E2 | PR #34 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E3 | PR #35 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E4 | PR #36 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E5 | PR #37 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E6a | PR #38 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
-| E6b | PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期见审查记录；判定 PASS） | 待书面签署 |
+| E1 | PR #33 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E1）；判定 PASS） | 待书面签署 |
+| E2 | PR #34 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E2）；判定 PASS） | 待书面签署 |
+| E3 | PR #35 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E3）；判定 PASS） | 待书面签署 |
+| E4 | PR #36 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E4）；判定 PASS） | 待书面签署 |
+| E5 | PR #37 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E5）；判定 PASS） | 待书面签署 |
+| E6a | PR #38 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6a）；判定 PASS） | 待书面签署 |
+| E6b | PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6b）；判定 PASS） | 待书面签署 |
 
 代码合并基线：`162adbb`（PR #39 merge commit）。
 
@@ -126,7 +126,7 @@ CI 证据来自 GitHub Actions 的 run 编号 #205–#229；它与独立审查�
 | E6a | #38 | 47125458259 / 47125443129 |
 | E6b | #39 | 47323322077 / 47323316662 |
 
-CI 绿只证明自动测试通过，不替代独立审查；本记录不将 CI run 编号当作审查结论。
+CI 绿只证明自动测试通过，不替代独立审查；本记录不将 CI run 编号当作审查结论。独立审查结论与逐批日期见 §2 及 [归档记录](CA-OPEN-01-P2/REVIEW-RECORD.md)。
 
 ## 8. 边界声明
 
