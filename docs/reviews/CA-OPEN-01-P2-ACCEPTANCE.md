@@ -1,11 +1,11 @@
 ﻿# CA-OPEN-01 P2 通知基础设施验收记录
 
-- **状态**：独立审查 PASS；**Owner 整批验收待书面签署（§5 未填写）**
+- **状态**：独立审查 PASS；**Owner 整批验收已签署（PASS；保留项见 §5）**
 - **范围**：CA-OPEN-01 P2 的 E1–E6b 内部 Event 状态通知基础设施
 - **基线**：`162adbb33d807f164a348ed3714bc8ff6b703f1c`
 - **记录性质**：验收台账，不是 ADR，不改变 ADR-002 / ADR-003 的任何决议
 
-> 本记录区分三件事：代码已合并、独立审查 PASS、Owner 整批验收。任何一列都不能替代另一列。Owner 未签署前，不得把本批写成 P2 整批验收完成。
+> 本记录区分三件事：代码已合并、独立审查 PASS、Owner 整批验收。任何一列都不能替代另一列。Owner 已完成书面签署（§5）；保留项仍按 §5 记录跟踪。
 >
 > **证据归属**：独立审查结论来自各批审查记录（审查方：独立审查方（AI 架构审查）；日期：各批审查完成日；批次：E1–E6b；判定：PASS）。审查记录已归档于 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)；具体模型身份未由仓库自证。CI run 只代表自动测试通过，不构成独立架构审查结论。
 >
@@ -34,13 +34,13 @@
 
 | 批次 | 代码已合并 | 独立审查 | Owner 整批验收 |
 |---|---|---|---|
-| E1 | PR #33 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E1）；判定 PASS） | 待书面签署 |
-| E2 | PR #34 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E2）；判定 PASS） | 待书面签署 |
-| E3 | PR #35 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E3）；判定 PASS） | 待书面签署 |
-| E4 | PR #36 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E4）；判定 PASS） | 待书面签署 |
-| E5 | PR #37 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E5）；判定 PASS） | 待书面签署 |
-| E6a | PR #38 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6a）；判定 PASS） | 待书面签署 |
-| E6b | PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6b）；判定 PASS） | 待书面签署 |
+| E1 | PR #33 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E1）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E2 | PR #34 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E2）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E3 | PR #35 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E3）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E4 | PR #36 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E4）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E5 | PR #37 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E5）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E6a | PR #38 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6a）；判定 PASS） | 已签署 PASS（2026-12-05） |
+| E6b | PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](CA-OPEN-01-P2/REVIEW-RECORD.md)（E6b）；判定 PASS） | 已签署 PASS（2026-12-05） |
 
 代码合并基线：`162adbb`（PR #39 merge commit）。
 
@@ -77,21 +77,22 @@
 
 ## 5. Owner 整批验收签署
 
-**状态：待签署。**
+**状态：已签署（PASS）。**
 
 | 项目 | 内容 |
 |---|---|
-| Owner | 待填写 |
-| 日期 | 待填写 |
-| 验收结论 | 待填写（PASS / 有保留 PASS / 不通过） |
-| 保留项 | 待填写 |
-| 签署方式 | Owner 书面确认；本文件不代签 |
+| Owner | wblnn |
+| 日期 | 2026-12-05 |
+| 验收结论 | PASS |
+| 保留项 | projection 256/32 等运行参数追认；不阻塞 PASS |
+| 签署方式 | Owner 书面确认；本记录如实落盘 |
 
-在 Owner 完成书面签署前：
+归档的 [`REVIEW-RECORD.md`](CA-OPEN-01-P2/REVIEW-RECORD.md) 中“Owner 书面签署仍未完成”是审查时点陈述；Owner 签署以本 §5 为准。
 
-- P2 通知基础设施只能写“已合并、独立审查 PASS”；
-- 不得写“P2 整批验收通过”；
-- 不得把内部通知验收扩展为 WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer 或管理 API 已实现。
+Owner 已完成书面签署。仍不得：
+
+- 把内部通知验收扩展为 WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer 或管理 API 已实现；
+- 把 E6c 管理路由、生产订阅注册或外部 v2 写成已实现。
 
 ## 6. 运行参数
 
