@@ -776,7 +776,7 @@ Read Snapshot（事务外，含 version/epoch）
 
 **通知与外部投影边界：** 权威 Event 状态事务提交与同一可靠性边界内的内部通知记录构成一个提交边界；只有提交成功后才允许分发。外部 WebSocket v2 只是内部通知的消费者之一，不得把连接、客户端或网络背压反向塞入 Persistence 写事务。外部 Push 是连接期间 best effort，不能与内部通知的 at-least-once 混同。其他消费者可以独立订阅同一内部通知，不依赖 WebSocket。
 
-当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批书面验收待签署。当前仍**没有** Event Snapshot 查询、WS v2 外部协议、外部 Push、真实 external consumer 或管理 HTTP API；这些是已批准目标，不是已交付能力。
+当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。当前仍**没有** Event Snapshot 查询、WS v2 外部协议、外部 Push、真实 external consumer 或管理 HTTP API；这些是已批准目标，不是已交付能力。
 
 写事务尽量短；不得在事务内调用模型、网络或文件 IO。
 高频激活**不写盘**：活跃子图在内存迭代，批量快照。
