@@ -291,7 +291,8 @@
 【本次建议】
 - `registerSubscriber` 成功返回后才读取 H；
 - 读取 H 与读取成员/行在同一读边界；
-- 若 `S > H`、无法证明 `S ≤ H`、或注册与读之间无法证明原子性：close 1011，不发 Snapshot；
+- 若 `S > H` 或无法证明 `S ≤ H`：close 1011，不发 Snapshot；
+- 注册自身的 `{subscriber, cursor, S}` 原子性由 E2 `registerSubscriber` 保证；Snapshot 是注册成功之后的独立一致读，**不要求**与注册处于同一事务。不得把“注册与 Snapshot 同事务”写成 C3 条件。
 - `snapshotId` 只在订阅生效且边界建立后发送；
 - 失败不得留下已发送的部分 Snapshot 被客户端应用。
 
@@ -320,7 +321,7 @@
 
 【本次建议】C6 由 Runtime 的每连接 `ProjectionMembershipCoordinator` 维护，不是 Event status 的附属：
 - `epoch`：每个 v2 连接/每次完整校准的代际；重连或重新校准变更；
-- `version`：成员集合每发生一次 enter/exit 就递增；不得用 Event status sequence 代替；
+- `version`：每一条 `projection_membership` 消息 `+1`，不得跳号；一次 sweep 计算出 N 个 exit 时必须拆成 N 条消息、逐条递增，不能整批只 `+1`（E5 `applyMembership` 以 `version > current + 1` 判 `version_jump`）；不得用 Event status sequence 代替；
 - `invalidationToken`：本次 Snapshot 的 `snapshotId` 或等价不透明值；
 - 初始：`snapshot_complete` 时 members = P(H)，version = 初始值；
 - enter：新的 EventId 进入 P(t)（活动 Event，或窗口内终态）；
@@ -334,8 +335,8 @@
 1. Snapshot 读取同一边界得到 `members(H)`；
 2. 为连接设置 `epoch` 和初始 `version`；
 3. 对 `sequence > H` 的新 Event：若 Event 之前不在成员集且属于 P(t)，enter；
-4. 对窗口老化/边界变化：由 Runtime membership sweep 计算差集，成批发 exit；
-5. 每次批量变化 `version += 1`；不得跳号；
+4. 对窗口老化/边界变化：由 Runtime membership sweep 计算差集，**逐条**发 exit；
+5. 每条成员消息 `version += 1`，不得跳号；N 个变化必须是 N 条消息、N 次递增；
 6. 客户端应用失败/发现不一致时，发 `projection_invalidation` 并等待 Pull。
 
 ---
@@ -351,7 +352,7 @@
 | D-A | 保持 `active`，仅显式管理操作才 disable/delete | 不触碰“自动禁用”红线；Active 持续钉住 TTL | 新连接新 subscriber，旧 active 仍在 | 断连累积 active → backlog / G1 压力；需要运维手工清理 |
 | D-B | 立即自动 `disable`（保留 cursor，审计 `connection_closed`） | 效果上为释放空间；是否属于“仅为释放空间自动禁用”需 Owner 明确裁决 | 新连接新 subscriber；旧 disabled 产生 gap 可检测 | 释放 retention；自动 disable 可能触碰红线；重连不自动恢复旧 cursor |
 | D-C | 宽限期后自动 `disable` | 同 D-B，延迟生效；宽限仍需持久化/定时器，进程崩溃窗口需定义 | 宽限内重连可复用/或新建；超时 disable | 实现复杂；仍属自动 disable，需 Owner 裁决 |
-| D-D | 断连即软 `delete` | 删除不保留 active 阻塞；但丢失该 subscriber 的未处置 DLQ/审计关联；不等于“auto disable” | 新连接新 subscriber | 最释放空间；可能违反 at-least-once 内部语义；不建议未裁决采用 |
+| D-D | 断连即软 `delete`（若被允许） | 删除会放弃尚未交付的订阅义务（A.6.1“禁用不是 Skip”更强）；有未处置 DLQ 时 E4 `deleteSubscriber` 返回 `unresolved_dlq`，断连即删不可一律执行；软删行与 `delete` 审计仍保留。E4 现无自动删除路径，新增即新的自动处置 | 新连接新 subscriber | 最释放空间；不能绕过未处置 DLQ；可能违反内部交付义务；必须 Owner 裁决 |
 
 【Owner 待定】还必须明确：
 - 重连是否复用旧 subscriber（本计划首版建议不复用，但复用会影响 retention）；
@@ -555,6 +556,8 @@ Daemon
 | C6 enter/exit | 独立消息；tombstone；版本推进；不伪装 Event status |
 | C6 丢失/跳变 | 标记未校准；重新 Snapshot/Pull |
 | 慢客户端 | 1013；其他客户端/提交不受影响 |
+| consumer 未装配 / claim 不属于本连接 | 不 ACK、不伪造 delivered；close 1011 `notification_unavailable` |
+| 出站队列满 | 关闭 1013；该消息不报告成功；其他连接/提交不受影响 |
 | 崩溃/重启 | subscriber 状态可解释；按 Owner 断连策略；重连 Snapshot |
 | 管理 API 未授权 | 拒绝且不泄露状态 |
 | 管理 resync/skip/delete | 审计、CAS、并发、未处置 DLQ 拒绝 delete |
