@@ -112,6 +112,27 @@ export type {
   ProjectionSubscription,
 } from './notifications/projection.js';
 
+export { createRuntimeSnapshotService } from './notifications/snapshot.js';
+export type {
+  RuntimeSnapshot,
+  RuntimeSnapshotEventRow,
+  RuntimeSnapshotPage,
+  RuntimeSnapshotPersona,
+  RuntimeSnapshotReadInput,
+  RuntimeSnapshotService,
+  RuntimeSnapshotServiceOptions,
+  RuntimeSnapshotSubscription,
+} from './notifications/snapshot.js';
+
+export { createProjectionMembershipCoordinator } from './notifications/membership.js';
+export type {
+  MembershipTimers,
+  ProjectionMembershipCoordinator,
+  ProjectionMembershipCoordinatorOptions,
+  RuntimeMembershipMessage,
+  RuntimeMembershipState,
+} from './notifications/membership.js';
+
 export { createNotificationOperations } from './notifications/operations.js';
 export type { NotificationOperations } from './notifications/operations.js';
 
