@@ -204,6 +204,16 @@ export function createProjectionMembershipCoordinator(
         authoritative.add(member);
       }
       const messages: RuntimeMembershipMessage[] = [];
+      // Reconcile in both directions. The sweep receives the authoritative
+      // P(t), so a terminal-only event that never appeared in the event stream
+      // as active must still become a member. Each change is a separate
+      // message and a separate version increment.
+      for (const member of authoritative) {
+        if (state.members.has(member)) continue;
+        state.members.add(member);
+        state.version += 1;
+        messages.push(message(state, 'enter', member));
+      }
       for (const member of [...state.members]) {
         if (authoritative.has(member)) continue;
         state.members.delete(member);

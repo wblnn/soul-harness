@@ -224,6 +224,29 @@ describe('C6 projection membership coordinator', () => {
     expect(c6.getState(PERSONA_A)?.members).toEqual([]);
   });
 
+  it('enters a terminal-only event from the authoritative sweep', () => {
+    const { service } = setup();
+    const snapshot = read(service);
+    const c6 = coordinator();
+    c6.initialize(snapshot);
+    const terminalOnly = 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABM' as EventId;
+    const messages = c6.sweep({
+      personaId: PERSONA_A,
+      members: [
+        ...(snapshot.personas.find((p) => p.personaId === PERSONA_A)?.members ?? []),
+        terminalOnly,
+      ],
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      kind: 'enter',
+      memberId: terminalOnly,
+      tombstone: false,
+      c6: { version: 1, epoch: 7, invalidationToken: SNAPSHOT_ID },
+    });
+    expect(c6.getState(PERSONA_A)?.members).toContain(terminalOnly);
+  });
+
   it('keeps Personas independent', () => {
     const { service } = setup();
     const snapshot = read(service);
