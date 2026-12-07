@@ -136,6 +136,7 @@ describe('resync calibration', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'offline',
     });
     cleanup(store);
@@ -182,6 +183,7 @@ describe('resync calibration', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'x',
     });
     cleanup(store);
@@ -202,7 +204,10 @@ describe('resync calibration', () => {
       needsResync: true,
     });
     expect(
-      rows(store, 'SELECT count(*) AS n FROM event_notification_subscriber_audits')[0]?.['n'],
+      rows(
+        store,
+        "SELECT count(*) AS n FROM event_notification_subscriber_audits WHERE action = 'resync'",
+      )[0]?.['n'],
     ).toBe(0);
   });
 
@@ -230,6 +235,7 @@ describe('resync calibration', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'x',
     });
     cleanup(store);

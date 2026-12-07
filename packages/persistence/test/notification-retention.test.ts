@@ -140,6 +140,7 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'ttl-test',
     });
 
@@ -196,6 +197,7 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'test',
     });
     expect(cleanup(store).deleted).toBe(0);
@@ -210,6 +212,7 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'test',
     });
 
@@ -224,6 +227,8 @@ describe('retention cleanup', () => {
     const enabled = repos(store).retention.enableSubscriber({
       subscriberId: 'sub-one',
       enabledAt: NOW + 1,
+      actor: 'tester',
+      reason: 're-enable',
     });
     expect(enabled.state.subscriber.state).toBe('active');
     expect(enabled.gaps).toHaveLength(1);
@@ -248,6 +253,7 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'test',
     });
     expect(cleanup(store).deleted).toBe(3);
@@ -255,6 +261,8 @@ describe('retention cleanup', () => {
     const enabled = repos(store).retention.enableSubscriber({
       subscriberId: 'sub-one',
       enabledAt: NOW + 1,
+      actor: 'tester',
+      reason: 're-enable',
     });
     expect(enabled.gaps).toHaveLength(0);
     expect(enabled.state.cursors[0]).toMatchObject({
@@ -273,6 +281,7 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-one',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'test',
     });
     const plan = repos(store).retention.planCleanup({
@@ -283,7 +292,12 @@ describe('retention cleanup', () => {
     });
     expect(plan.candidate).toBe(3);
 
-    repos(store).retention.enableSubscriber({ subscriberId: 'sub-one', enabledAt: NOW + 1 });
+    repos(store).retention.enableSubscriber({
+      subscriberId: 'sub-one',
+      enabledAt: NOW + 1,
+      actor: 'tester',
+      reason: 're-enable',
+    });
     const report = cleanup(store, { candidate: plan.candidate });
     expect(report.deleted).toBe(0);
     expect(count(store, 'event_status_notifications')).toBe(3);
@@ -337,11 +351,13 @@ describe('retention cleanup', () => {
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-p',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'batch-test',
     });
     repos(store).retention.disableSubscriber({
       subscriberId: 'sub-o',
       disabledAt: NOW,
+      actor: 'tester',
       reason: 'batch-test',
     });
 

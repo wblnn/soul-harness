@@ -129,7 +129,7 @@ function mapCursor(row: Record<string, unknown>): NotificationCursorRow {
 function selectState(tx: Tx, subscriberId: string): NotificationSubscriberState | null {
   const subscriber = oneRow<Record<string, unknown>>(
     tx.prepare(
-      `SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason
+      `SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason, disconnected_at
          FROM event_notification_subscribers WHERE subscriber_id = ?`,
     ),
     subscriberId,
@@ -153,6 +153,10 @@ function selectState(tx: Tx, subscriberId: string): NotificationSubscriberState 
       disabledAt: subscriber['disabled_at'] === null ? null : Number(subscriber['disabled_at']),
       disabledReason:
         subscriber['disabled_reason'] === null ? null : String(subscriber['disabled_reason']),
+      disconnectedAt:
+        subscriber['disconnected_at'] === null || subscriber['disconnected_at'] === undefined
+          ? null
+          : Number(subscriber['disconnected_at']),
     },
     cursors,
   };

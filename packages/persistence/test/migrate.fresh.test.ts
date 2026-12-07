@@ -34,13 +34,13 @@ afterEach(() => {
 });
 
 describe('migrate on an empty database', () => {
-  it('applies 0001, 0002 and 0003 and reports them', () => {
+  it('applies 0001–0004 and reports them', () => {
     const store = freshStore();
     const result = migrate(store);
 
-    expect(result.applied).toStrictEqual([1, 2, 3]);
+    expect(result.applied).toStrictEqual([1, 2, 3, 4]);
     expect(result.alreadyApplied).toStrictEqual([]);
-    expect(result.currentVersion).toBe(3);
+    expect(result.currentVersion).toBe(4);
   });
 
   it('creates exactly the expected tables and indexes', () => {
