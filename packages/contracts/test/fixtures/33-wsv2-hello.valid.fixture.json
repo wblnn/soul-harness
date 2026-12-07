@@ -1,0 +1,11 @@
+{
+  "schema": "soul.ws.v2.hello",
+  "expect": "valid",
+  "why": "v2 hello with subscriber identity",
+  "doc": {
+    "type": "hello",
+    "protocol": "soul.ws.v2",
+    "serverTime": 1760000000000,
+    "subscriberId": "sub_abc"
+  }
+}

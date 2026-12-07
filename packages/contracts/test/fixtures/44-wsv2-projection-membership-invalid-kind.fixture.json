@@ -1,0 +1,15 @@
+{
+  "schema": "soul.ws.v2.projection_membership",
+  "expect": "invalid",
+  "why": "unknown membership kind",
+  "doc": {
+    "type": "projection_membership",
+    "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC",
+    "c6": {
+      "version": 2,
+      "epoch": 1
+    },
+    "kind": "replace",
+    "memberId": "evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABD"
+  }
+}

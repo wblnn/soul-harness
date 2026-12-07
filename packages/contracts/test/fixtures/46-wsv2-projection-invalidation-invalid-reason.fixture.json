@@ -1,0 +1,14 @@
+{
+  "schema": "soul.ws.v2.projection_invalidation",
+  "expect": "invalid",
+  "why": "unknown invalidation reason",
+  "doc": {
+    "type": "projection_invalidation",
+    "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC",
+    "c6": {
+      "version": 3,
+      "epoch": 1
+    },
+    "reason": "other"
+  }
+}

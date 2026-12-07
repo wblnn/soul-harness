@@ -1,0 +1,14 @@
+{
+  "schema": "soul.ws.v2.snapshot_complete",
+  "expect": "invalid",
+  "why": "complete marker omits watermark",
+  "doc": {
+    "type": "snapshot_complete",
+    "snapshotId": "snp_abc",
+    "personas": [
+      {
+        "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC"
+      }
+    ]
+  }
+}

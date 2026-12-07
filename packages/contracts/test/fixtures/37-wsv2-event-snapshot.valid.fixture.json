@@ -1,0 +1,36 @@
+{
+  "schema": "soul.ws.v2.event_snapshot",
+  "expect": "valid",
+  "why": "one persona page with C6 and scope",
+  "doc": {
+    "type": "event_snapshot",
+    "snapshotId": "snp_abc",
+    "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC",
+    "personaIndex": 0,
+    "personaCount": 1,
+    "watermark": 3,
+    "c6": {
+      "version": 1,
+      "epoch": 1,
+      "invalidationToken": "snp_abc"
+    },
+    "scope": {
+      "complete": true,
+      "olderTerminalOmitted": false,
+      "terminalCutoffAt": null,
+      "terminalMaxItems": 8
+    },
+    "events": [
+      {
+        "eventId": "evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABD",
+        "status": "accepted",
+        "statusReason": null,
+        "sequence": 3
+      }
+    ],
+    "page": {
+      "cursor": null,
+      "hasMore": false
+    }
+  }
+}

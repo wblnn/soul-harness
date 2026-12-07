@@ -1,0 +1,9 @@
+{
+  "schema": "soul.ws.v2.shutting_down",
+  "expect": "valid",
+  "why": "daemon drain message",
+  "doc": {
+    "type": "shutting_down",
+    "reason": "daemon_stop"
+  }
+}

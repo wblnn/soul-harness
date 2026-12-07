@@ -1,0 +1,13 @@
+{
+  "schema": "soul.ws.v2.event_status",
+  "expect": "valid",
+  "why": "minimal accepted event status with sequence",
+  "doc": {
+    "type": "event_status",
+    "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC",
+    "eventId": "evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABD",
+    "status": "accepted",
+    "statusReason": null,
+    "sequence": 3
+  }
+}

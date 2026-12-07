@@ -1,0 +1,9 @@
+{
+  "schema": "soul.ws.v2.error",
+  "expect": "invalid",
+  "why": "v1 ErrorCode is not a v2 application code",
+  "doc": {
+    "type": "error",
+    "code": "schema_invalid"
+  }
+}

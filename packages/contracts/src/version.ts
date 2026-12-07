@@ -29,4 +29,4 @@ export type StimulusVersion = typeof STIMULUS_VERSION;
 export const SUPPORTED_STIMULUS_INPUT_VERSIONS = [STIMULUS_INPUT_VERSION] as const;
 
 /** Semver of the contract surface itself (types + schemas), not of a build. */
-export const CONTRACTS_VERSION = '1.1.0' as const;
+export const CONTRACTS_VERSION = '1.2.0' as const;
