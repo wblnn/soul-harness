@@ -56,8 +56,10 @@ export type {
   CleanupPlan,
   CleanupReport,
   DisableSubscriberInput,
+  DisconnectedActiveSubscriber,
   EnableSubscriberInput,
   EnableSubscriberResult,
+  RecordSubscriberDisconnectInput,
   RetentionRepository,
 } from './retention.js';
 
