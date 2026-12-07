@@ -3,9 +3,9 @@
 > **不是实施授权。** 本文只做 P2 WebSocket v2 的设计冻结、边界划分、分批与验收计划；不授权修改 Contracts、Persistence、Runtime、Daemon、Schema、Migration 或任何代码。本文不表示 v2 已实现、已验收或 CA-OPEN-15 已关闭。
 
 - **开工基线**：`dacbb125815ae793c8233e04dd875dad6e3302a0`。
-- **前置事实**：CA-OPEN-01 P2 E1–E6b 已由 Owner 签署 PASS（2026-12-05），可作为已验收的**内部通知基础**消费；保留项（projection 256/32 等参数追认）仍未关闭。
+- **前置事实**：CA-OPEN-01 P2 E1–E6b 已由 Owner 签署 PASS（2026-12-05），可作为已验收的**内部通知基础**消费；projection 256/32 已于 2026-12-07 追认；保留项关闭。
 - **状态标记**：`【事实】` = 仓库中可核对的现状；`【已确认决议】` = ADR / Owner 已确认，不再重开；`【本次建议】` = 本计划建议、仍需独立审查与 Owner 批准；`【Owner 待定】` = 不得由实施方自行选定。
-- **冲突处理**：若本文与 ADR-002 / ADR-003 的冻结语义冲突，以 ADR 为准并停止上报；若需要新 CA-OPEN 裁决（例如断连处置），停止并上报，不自行实现。
+- **冲突处理**：若本文与 ADR-002 / ADR-003 的冻结语义冲突，以 ADR 为准并停止上报；若需要新的 CA-OPEN 裁决（例如 Session filter、管理 API actor 模型），停止并上报，不自行实现。
 
 ---
 
@@ -17,11 +17,11 @@
 - Persona-local sequence、Outbox 类通知、Dispatcher、lease/generation、cursor/ACK、retention、DLQ、resync、G1；
 - E5 的 projection consumer 边界（C3 / C4.4 / C4.9 / C6）已存在；
 - Daemon 已装配 notification dispatcher / retention / operations / projection 边界；
-- 但 **没有生产订阅者**，没有 v2 transport，没有真实 external consumer，没有管理 HTTP API；projection 默认 256/32 仍是保留项。
+- 但 **没有生产订阅者**，没有 v2 transport，没有真实 external consumer，没有管理 HTTP API；projection 默认 256/32 已于 2026-12-07 追认，保持可配置。
 
 【已确认决议】ADR-003 已批准 Hybrid = Snapshot + Push + Pull；`soul.ws.v2` 承载；v1 保持 status-only Pull；外部 Push 连接期间 best-effort；重连重新取 Snapshot。
 
-【本次建议】把 v2 分成“内部读模型 / Runtime 投影 / Daemon 传输 / 管理面”四层，先做 Contracts 与读边界，再做 v2 连接，再做管理 API。**Owner 先裁决 §6 的断连处置和 §10 的参数，否则 E4 不启动。**
+【本次建议】把 v2 分成“内部读模型 / Runtime 投影 / Daemon 传输 / 管理面”四层，先做 Contracts 与读边界，再做 v2 连接，再做管理 API。**§6 的 D-C 与 §10 的初始参数已由 Owner 裁决；E4 按 D-C 实现，不得改写为容量驱动。**
 
 ---
 
@@ -164,7 +164,7 @@
 
 【已确认决议】重连 = 重新认证 + 重新订阅 + 新 Snapshot；不做无限 replay；断线期间 Push 不保证完整；旧连接残留消息丢弃。
 
-【本次建议】首版每个 v2 连接新建一个 subscriber；不假设客户端能复用旧 cursor。旧 subscriber 的处置见 §6（Owner 待定）。
+【本次建议】首版每个 v2 连接新建一个 subscriber；不假设客户端能复用旧 cursor。旧 subscriber 的处置按 §6 的已裁决 D-C。
 
 ### 2.5 连接级失败语义
 
@@ -198,7 +198,7 @@
 - 每个 v2 连接成功认证后注册一个 subscriber；`subscriberId` 由 Daemon 生成，服务端持有，返回在 `hello` 中，供管理 API 与日志使用。
 - `subscriberId` 不得由客户端任意指定；不得把 token、URL、正文或 Persona 内容拼入 ID。
 - 首版一连接固定订阅；运行中不换订阅，变更通过重连。
-- 连接关闭时 subscriber 的处置是 **Owner 待定**（§6），不是 E4 实施方默认。
+- 连接关闭时 subscriber 的处置按 §6 的已裁决 D-C；实现前仍不得写成已交付。
 
 ### 3.2 替换 `UNCONFIGURED_CONSUMER`
 
@@ -341,27 +341,30 @@
 
 ---
 
-## 6. 断连后 subscriber 处置（Owner 必裁）
+## 6. 断连后 subscriber 处置（Owner 已裁决 D-C）
 
 【事实】A.6.1 明文：**“不得仅为释放空间而自动禁用 Active subscriber。”** Active subscriber 的连续 cursor 构成 Persona 清理上界；Disabled 保留 cursor 但不阻止 TTL；清理越过 Disabled cursor 后必须可检测 gap。
 
-【本次建议】E4 开始前必须由 Owner 选择；本计划**不选定**。所有选项都必须写明审计、gap 与容量影响。
+【已确认决议】**Owner 于 2026-12-07 裁决采用 D-C（宽限期后自动 disable）**。这是 Owner 决定，不是审查方自行选定。**D-C 尚未实现；E4 负责实现，E4 之前不得写成已交付。**
 
-| 选项 | 断连动作 | 与 A.6.1 / retention | 重连 | 容量/运维影响 |
-|---|---|---|---|---|
-| D-A | 保持 `active`，仅显式管理操作才 disable/delete | 不触碰“自动禁用”红线；Active 持续钉住 TTL | 新连接新 subscriber，旧 active 仍在 | 断连累积 active → backlog / G1 压力；需要运维手工清理 |
-| D-B | 立即自动 `disable`（保留 cursor，审计 `connection_closed`） | 效果上为释放空间；是否属于“仅为释放空间自动禁用”需 Owner 明确裁决 | 新连接新 subscriber；旧 disabled 产生 gap 可检测 | 释放 retention；自动 disable 可能触碰红线；重连不自动恢复旧 cursor |
-| D-C | 宽限期后自动 `disable` | 同 D-B，延迟生效；宽限仍需持久化/定时器，进程崩溃窗口需定义 | 宽限内重连可复用/或新建；超时 disable | 实现复杂；仍属自动 disable，需 Owner 裁决 |
-| D-D | 断连即软 `delete`（若被允许） | 删除会放弃尚未交付的订阅义务（A.6.1“禁用不是 Skip”更强）；有未处置 DLQ 时 E4 `deleteSubscriber` 返回 `unresolved_dlq`，断连即删不可一律执行；软删行与 `delete` 审计仍保留。E4 现无自动删除路径，新增即新的自动处置 | 新连接新 subscriber | 最释放空间；不能绕过未处置 DLQ；可能违反内部交付义务；必须 Owner 裁决 |
+D-C 的硬条件：
 
-【Owner 待定】还必须明确：
-- 重连是否复用旧 subscriber（本计划首版建议不复用，但复用会影响 retention）；
-- 断开时未 ACK 的 claim 是否释放、是否允许重投；
-- 连接异常（1011/1013/网络）与干净 close 是否区别对待；
-- 自动 disable 的审计字段、宽限期、最大离线时长；
-- 是否允许管理 API 对 active 做显式 disable（显式操作合法，但不能是自动空间回收）。
+1. **触发范围**：只适用于 **WS 连接绑定的 subscriber**；触发条件严格限定为 WS 断连或该连接 consumer 消失。不得接入容量压力、backlog、G1、TTL 或任何“空间不足”信号；不得推广到其他内部消费者。
+2. **宽限**：断连后等待 `disconnectGraceMs=30000`（初始配置，可由 Owner 调整），宽限到期自动 `disable`，**不是 delete**，保留 cursor。
+3. **审计**：每次自动 disable 必须留下审计：`actor=system`、`reason=connection_closed`、实际宽限时长、close 原因。异常 close 与干净 close 同等触发，审计须区分原因。
+4. **未 ACK**：释放未 ACK claim 的 lease；cursor 不得越过尚未 ACK 的 sequence。自动 disable 不是 Skip，不取消历史交付义务。
+5. **重连**：不复用旧 subscriber；新连接新建 subscriber 并重新取得 Snapshot。旧 subscriber 的 disabled 状态和 cursor 保留，后续按 retention/gap 规则处理。
+6. **显式管理**：管理面显式 disable Active 仍然允许；显式操作不是自动空间回收，也不受 D-C 触发条件限制。
+7. **范围边界**：D-C 不改变其他内部消费者、DLQ、retention、resync 或 G1 的语义；不得把自动 disable 用作容量或清理手段。
 
-**停止点**：本项未裁决前，不实现断连自动处置；可以先做 D-A 的只读/显式管理路径，但不得把 D-B/C/D 写成默认。
+【Owner 确认的 A.6.1 有界解释】断连/consumer 消失触发的自动 disable，其触发原因是 **consumer 缺席**，不是容量压力，因此不属于“仅为释放空间而自动禁用 Active subscriber”。该解释是**有界解释**：
+
+- 只覆盖 WS 连接绑定的 subscriber 的 D-C；
+- 不放宽 A.6.1 对其他内部消费者、空间驱动场景或非断连场景的约束；
+- 不授权任何“容量不足就自动 disable”的实现；
+- 不改变 ADR-002 / A.6.1 原文，只是对 D-C 触发条件的 Owner 解释。
+
+【事实】D-C 是已裁决策略，但截至本文仍**未实现**；E4 必须按上述硬条件实现并测试，不能把“已裁决”写成“已实现”。
 
 ---
 
@@ -456,32 +459,32 @@ Daemon
 
 ## 10. 参数与保留项
 
-### 10.1 Owner 待定参数
+### 10.1 Owner 已设定初始默认（可配置，实测调）
 
-【Owner 待定】以下均不得由实施方自行填默认值；表中“关系”只说明约束，不是取值。
+【已确认决议】**Owner 于 2026-12-07 设定以下初始默认。** 它们是可配置的初始值，不是不可变常量；实施方不得在代码中另藏生产默认。实际运行后可按监控调整。
 
-| 参数 | 用途 | 关系 / 约束 |
-|---|---|---|
-| `eventSnapshot.terminalMaxAgeMs` | 终态时间窗口 | 与 `terminalMaxItemsPerPersona` 同时生效；超出窗口走 HTTP Event Read |
-| `eventSnapshot.terminalMaxItemsPerPersona` | 每 Persona 终态数量窗口 | 与时间窗口同时生效；不得缩小活动 Event |
-| `eventSnapshot.pageSize` | 单页 Event 数 | 单帧编码不得超过安全上限；受出站预算约束 |
-| `eventSnapshot.maxItemsPerSnapshot` | 单次 Snapshot 总条数硬上限 | 活动 Event 超限 → `snapshot_too_large`，不得静默缩容 |
-| `eventSnapshot.maxBytesPerSnapshot` | 单次 Snapshot 总字节硬上限 | 同上；终态窗口可收缩但 scope 要反映 |
-| `eventSnapshot.maxPendingPushMessages` | Snapshot 暂存消息上限 | 不得大于连接级 64 条；不是额外预算 |
-| `eventSnapshot.maxPendingPushBytes` | Snapshot 暂存字节上限 | 不得大于连接级 1 MiB；不是额外预算 |
-| `eventSnapshot.membershipSweepMs`（建议名） | C6 窗口老化扫描周期 | 影响 exit 及时性；不得改变 C6 独立边界 |
-| `disconnectGraceMs`（仅 D-C） | 断连宽限 | 依赖 Owner 对 D-B/C 的裁决 |
-| `maxV2Connections` / 现有槽位 | 连接上限 | 不能绕过既有未认证/已认证槽位保护 |
+| 参数 | Owner 初始值 | 用途 / 约束 |
+|---|---:|---|
+| `eventSnapshot.terminalMaxAgeMs` | `86400000`（24h） | 终态时间窗口；与数量窗口同时生效 |
+| `eventSnapshot.terminalMaxItemsPerPersona` | `100` | 每 Persona 终态数量窗口 |
+| `eventSnapshot.pageSize` | `50` | 单页 Event 数；受单帧/出站预算约束 |
+| `eventSnapshot.maxItemsPerSnapshot` | `5000` | 单次 Snapshot 总条数硬上限 |
+| `eventSnapshot.maxBytesPerSnapshot` | `4194304`（4 MiB） | 单次 Snapshot 总字节硬上限 |
+| `eventSnapshot.maxPendingPushMessages` | `32` | Snapshot 暂存消息子上限；不得大于连接级 64 条 |
+| `eventSnapshot.maxPendingPushBytes` | `524288`（512 KiB） | Snapshot 暂存字节子上限；不得大于连接级 1 MiB |
+| `eventSnapshot.membershipSweepMs` | `60000`（60s） | C6 窗口老化扫描周期 |
+| `disconnectGraceMs` | `30000`（30s） | D-C 断连宽限 |
+| `maxV2Connections` | 复用已认证 `32` 槽 | 不新增绕过既有槽位保护的连接预算 |
+
 
 ### 10.2 与 projection 256/32 保留项的关系
 
-【事实】E6a 当前注入 `maxPendingPerPersona=256`、`maxReorderPerPersona=32`；Owner 验收保留项为“projection 256/32 等参数追认”。
+【已确认决议】**Owner 于 2026-12-07 追认 `maxPendingPerPersona=256` / `maxReorderPerPersona=32`，保留项关闭。**
 
-【本次建议】
 - 这 256/32 是 **E5 Runtime projection consumer 的内部 pending/reorder 上限**，不是 v2 Snapshot staging，也不是连接出站队列。
-- v2 的 `maxPendingPushMessages/Bytes` 必须受 64 条 / 1 MiB 连接级预算约束；不得用 256/32 去扩大出站预算。
-- 如果 E0 要把 256/32 改为 1024/256，属于 **Owner 参数决策**，不得在 v2 实施中顺手改；v2 只消费已批准的 E5 配置。
-- 在 Owner 追认前，v2 设计以 256/32 为当前事实，但不得把“保留项”写成已关闭。
+- 保持可配置；按监控结果再调，调整属于后续 Owner 决策。
+- v2 的 `maxPendingPushMessages/Bytes` 必须受连接级 64 条 / 1 MiB 预算约束；**不得用 256/32 扩大 v2 出站预算**。
+- 不得把“已追认”写成“不可调整”；也不得把“可配置”写成实施方可以自行改生产默认。
 
 ---
 
@@ -510,7 +513,7 @@ Daemon
 ### E4 — Daemon v2 连接与首帧 Snapshot
 
 - 认证、订阅注册、真实 consumer、projection 每连接、首帧 Snapshot、close 语义。
-- **依赖 Owner 断连裁决（§6）**；未裁决不得实现自动 disable/delete。
+- **按 §6 已裁决的 D-C 实现**；D-C 尚未实现，E4 落地前不得写成已交付。
 - 验收：v1/v2 共存；无 URL/Cookie token；注册失败不发数据；S≤H；首帧分页。
 
 ### E5 — Pull / 局部恢复 / 背压
@@ -558,7 +561,7 @@ Daemon
 | 慢客户端 | 1013；其他客户端/提交不受影响 |
 | consumer 未装配 / claim 不属于本连接 | 不 ACK、不伪造 delivered；close 1011 `notification_unavailable` |
 | 出站队列满 | 关闭 1013；该消息不报告成功；其他连接/提交不受影响 |
-| 崩溃/重启 | subscriber 状态可解释；按 Owner 断连策略；重连 Snapshot |
+| 崩溃/重启 | subscriber 状态可解释；按 D-C 的宽限/审计/未 ACK 规则；重连 Snapshot |
 | 管理 API 未授权 | 拒绝且不泄露状态 |
 | 管理 resync/skip/delete | 审计、CAS、并发、未处置 DLQ 拒绝 delete |
 | disable/enable | 审计（补齐后）；enable 有 gap 进 needs_resync |
@@ -580,24 +583,25 @@ Daemon
 
 ---
 
-## 14. Owner 待定与停止点
+## 14. Owner 待定项与停止点
 
-### 14.1 必须 Owner 裁决
+### 14.1 Owner 裁决状态
 
-1. **断连 subscriber 处置**（§6，D-A/B/C/D）——未裁决不得实现自动 disable/delete。
-2. **Event Snapshot 参数**（§10.1）——终态窗口、页大小、总量/字节上限、暂存上限、sweep 周期。
-3. **E5 projection 256/32 保留项**——是否追认；如需改 1024/256，另行 Owner 决策。
-4. **订阅默认范围 / Session filter**——ADR 推荐默认全部可访问、Session filter 暂缓；Owner 确认。
-5. **管理 API 路径/actor 来源/operationId 规则**（§8）——本计划给出建议，未定稿。
-6. **v1 支持期限/迁移节奏**——不影响协议方向，但影响发布。
+1. **断连 subscriber 处置**（§6）——**已裁决 D-C（2026-12-07）**；尚未实现，E4 实现。
+2. **Event Snapshot 参数**（§10.1）——**Owner 已设定初始默认（2026-12-07）**；可配置、实测调。
+3. **E5 projection 256/32**——**已追认（2026-12-07）**；保留项关闭，保持可配置。
+4. **订阅默认范围 / Session filter**——仍待 Owner 确认；ADR 推荐默认全部可访问、Session filter 暂缓。
+5. **管理 API 路径/actor 来源/operationId 规则**（§8）——仍待定；本计划给出建议，未定稿。
+6. **v1 支持期限/迁移节奏**——仍待定；不影响协议方向，但影响发布。
+
 
 ### 14.2 停止条件
 
 - 与 ADR-002 / ADR-003 冻结语义冲突 → 停止并上报，不改写 ADR。
-- 需要新 CA-OPEN 裁决（含断连处置、会话过滤、外部 actor 模型）→ 停止并上报。
+- 需要新 CA-OPEN 裁决（含会话过滤、外部 actor 模型等）→ 停止并上报。
 - 需要修改本计划禁止的代码/Contracts/Migration/Schema 才能继续 → 停止并上报。
 - 基线前进 → 记录新 SHA 并报告差异，不静默重写本计划。
-- 任何“自动 disable Active subscriber”实现 → 先取得 Owner 对 §6 的书面裁决。
+- 任何自动 disable 必须严格符合 §6 D-C 的 WS 连接/consumer 消失触发条件；不得接容量压力或其他内部消费者。
 
 ---
 
@@ -606,5 +610,6 @@ Daemon
 - 本文是**计划**，不是实施授权，也不是验收记录。
 - v2、Event Snapshot、Push、真实 external consumer、管理 HTTP API **均未实现**。
 - E1–E6b 是内部通知基础，其 Owner 验收（2026-12-05）不等于 v2 验收，也不等于 CA-OPEN-15 关闭。
+- §6 D-C 已裁决但**尚未实现**；§10.1 的初始默认已入档，E4 接线仍待实施。
 - CA-OPEN-01 整体（含 P3 子集）与 CA-OPEN-15 仍 OPEN。
 - SH-008E / SH-009 / SH-007B / SH-010 / SH-011 / SH-012 的状态不因本文改变。
