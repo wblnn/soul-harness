@@ -88,6 +88,7 @@ export const P1_TABLE_COLUMNS = {
     'updated_at',
     'disabled_at',
     'disabled_reason',
+    'disconnected_at',
   ],
   event_notification_cursors: [
     'subscriber_id',
@@ -149,6 +150,8 @@ export const P1_TABLE_COLUMNS = {
     'cursor_after',
     'gap_from',
     'gap_through',
+    'grace_ms',
+    'close_code',
   ],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -204,7 +207,7 @@ export const P1_SCHEMA_SQL = {
   event_status_notifications:
     "CREATE TABLE event_status_notifications ( id INTEGER PRIMARY KEY AUTOINCREMENT, persona_id TEXT NOT NULL REFERENCES personas(id), event_id TEXT NOT NULL REFERENCES events(id), sequence INTEGER NOT NULL CHECK (sequence >= 1), status TEXT NOT NULL CHECK (status IN ('received','accepted','noticed','understood', 'response_committed','acted','rejected','expired')), status_reason TEXT, created_at INTEGER NOT NULL, CHECK ( (status IN ('expired','rejected') AND status_reason IS NOT NULL) OR (status NOT IN ('expired','rejected') AND status_reason IS NULL) ) )",
   event_notification_subscribers:
-    "CREATE TABLE event_notification_subscribers ( subscriber_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK (state IN ('active','disabled','deleted')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, disabled_at INTEGER, disabled_reason TEXT, CHECK (state = 'active' OR disabled_at IS NOT NULL) )",
+    "CREATE TABLE event_notification_subscribers ( subscriber_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK (state IN ('active','disabled','deleted')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, disabled_at INTEGER, disabled_reason TEXT, disconnected_at INTEGER, CHECK (state = 'active' OR disabled_at IS NOT NULL) )",
   event_notification_cursors:
     'CREATE TABLE event_notification_cursors ( subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT NOT NULL REFERENCES personas(id), cursor_sequence INTEGER NOT NULL DEFAULT 0 CHECK (cursor_sequence >= 0), needs_resync INTEGER NOT NULL DEFAULT 0 CHECK (needs_resync IN (0, 1)), gap_from INTEGER, gap_through INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (subscriber_id, persona_id), CHECK (needs_resync = 0 OR (gap_from IS NOT NULL AND gap_through IS NOT NULL)) )',
   event_notification_retention:
@@ -227,8 +230,7 @@ export const P1_SCHEMA_SQL = {
     'CREATE INDEX ix_event_notification_gaps_subscriber ON event_notification_gaps (subscriber_id, detected_at)',
   event_notification_dispositions:
     "CREATE TABLE event_notification_dispositions ( notification_id INTEGER NOT NULL REFERENCES event_status_notifications(id), subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT NOT NULL REFERENCES personas(id), sequence INTEGER NOT NULL CHECK (sequence >= 1), disposition TEXT NOT NULL CHECK (disposition IN ('skipped')), actor TEXT NOT NULL, reason TEXT NOT NULL, disposed_at INTEGER NOT NULL, original_state TEXT NOT NULL CHECK (original_state = 'dead_letter'), operation_id TEXT, PRIMARY KEY (notification_id, subscriber_id) )",
-  event_notification_subscriber_audits:
-    "CREATE TABLE event_notification_subscriber_audits ( id INTEGER PRIMARY KEY AUTOINCREMENT, subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT REFERENCES personas(id), action TEXT NOT NULL CHECK (action IN ('resync','skip','delete')), actor TEXT NOT NULL, reason TEXT NOT NULL, happened_at INTEGER NOT NULL, operation_id TEXT, sequence INTEGER, original_state TEXT, cursor_before INTEGER, cursor_after INTEGER, gap_from INTEGER, gap_through INTEGER, CHECK (action = 'delete' OR persona_id IS NOT NULL) )",
+  event_notification_subscriber_audits: `CREATE TABLE "event_notification_subscriber_audits" ( id INTEGER PRIMARY KEY AUTOINCREMENT, subscriber_id TEXT NOT NULL REFERENCES event_notification_subscribers(subscriber_id), persona_id TEXT REFERENCES personas(id), action TEXT NOT NULL CHECK (action IN ('resync','skip','delete','disable','enable')), actor TEXT NOT NULL, reason TEXT NOT NULL, happened_at INTEGER NOT NULL, operation_id TEXT, sequence INTEGER, original_state TEXT, cursor_before INTEGER, cursor_after INTEGER, gap_from INTEGER, gap_through INTEGER, grace_ms INTEGER CHECK (grace_ms IS NULL OR grace_ms >= 0), close_code TEXT, CHECK (action IN ('delete','disable','enable') OR persona_id IS NOT NULL) )`,
   ux_event_notification_dispositions_sequence:
     'CREATE UNIQUE INDEX ux_event_notification_dispositions_sequence ON event_notification_dispositions (subscriber_id, persona_id, sequence)',
   ix_event_notification_dispositions_subscriber:

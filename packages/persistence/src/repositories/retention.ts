@@ -55,12 +55,30 @@ export interface CleanupInput {
 export interface DisableSubscriberInput {
   readonly subscriberId: string;
   readonly disabledAt: number;
+  /** Defaults to `system` for legacy callers; E4 passes it explicitly. */
+  readonly actor?: string;
   readonly reason: string;
+  /** D-C grace period; only automatic disconnect disables carry it. */
+  readonly graceMs?: number;
+  /** Transport close code/reason summary; only automatic disconnect disables carry it. */
+  readonly closeCode?: string;
 }
 
 export interface EnableSubscriberInput {
   readonly subscriberId: string;
   readonly enabledAt: number;
+  readonly actor: string;
+  readonly reason: string;
+}
+
+export interface RecordSubscriberDisconnectInput {
+  readonly subscriberId: string;
+  readonly disconnectedAt: number;
+}
+
+export interface DisconnectedActiveSubscriber {
+  readonly subscriberId: string;
+  readonly disconnectedAt: number;
 }
 
 export interface EnableSubscriberResult {
@@ -95,6 +113,63 @@ function assertSubscriberId(value: unknown): asserts value is string {
   ) {
     invalid('subscriberId', 'must be a non-empty trimmed string of at most 128 characters');
   }
+}
+
+function assertActor(value: unknown): asserts value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length < 1 ||
+    value.length > 128 ||
+    value.trim() !== value
+  ) {
+    invalid('actor', 'must be a non-empty trimmed string of at most 128 characters');
+  }
+}
+
+function assertReason(value: unknown): asserts value is string {
+  if (typeof value !== 'string' || value.length < 1 || value.length > REASON_MAX) {
+    invalid('reason', `must be a non-empty string of at most ${REASON_MAX} characters`);
+  }
+}
+
+function assertOptionalGrace(value: unknown): asserts value is number | undefined {
+  if (value !== undefined) assertSafeInt(value, 'graceMs', 0);
+}
+
+function assertOptionalCloseCode(value: unknown): asserts value is string | undefined {
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || value.length < 1 || value.length > 128 || value.trim() !== value)
+  ) {
+    invalid('closeCode', 'must be a non-empty trimmed string of at most 128 characters');
+  }
+}
+
+function insertSubscriberAudit(
+  tx: Tx,
+  input: {
+    readonly subscriberId: string;
+    readonly action: 'disable' | 'enable';
+    readonly actor: string;
+    readonly reason: string;
+    readonly happenedAt: number;
+    readonly graceMs?: number;
+    readonly closeCode?: string;
+  },
+): void {
+  tx.prepare(
+    `INSERT INTO event_notification_subscriber_audits
+       (subscriber_id, persona_id, action, actor, reason, happened_at, grace_ms, close_code)
+     VALUES (?, NULL, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.subscriberId,
+    input.action,
+    input.actor,
+    input.reason,
+    input.happenedAt,
+    input.graceMs ?? null,
+    input.closeCode ?? null,
+  );
 }
 
 function selectRetention(source: StatementSource, personaId: PersonaId): number {
@@ -295,7 +370,7 @@ function markDisabledGaps(tx: Tx, personaId: PersonaId, candidate: number, now: 
 function selectState(tx: Tx, subscriberId: string): NotificationSubscriberState | null {
   const subscriber = oneRow<Record<string, unknown>>(
     tx.prepare(
-      `SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason
+      `SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason, disconnected_at
          FROM event_notification_subscribers WHERE subscriber_id = ?`,
     ),
     subscriberId,
@@ -327,6 +402,10 @@ function selectState(tx: Tx, subscriberId: string): NotificationSubscriberState 
       disabledAt: subscriber['disabled_at'] === null ? null : Number(subscriber['disabled_at']),
       disabledReason:
         subscriber['disabled_reason'] === null ? null : String(subscriber['disabled_reason']),
+      disconnectedAt:
+        subscriber['disconnected_at'] === null || subscriber['disconnected_at'] === undefined
+          ? null
+          : Number(subscriber['disconnected_at']),
     },
     cursors,
   };
@@ -473,13 +552,15 @@ export function createRetentionRepository(store: Store) {
       });
     },
 
-    /** Explicit disable only. It never changes a cursor and never advances a floor. */
+    /** Explicit disable; always writes a structured disable audit row. */
     disableSubscriber(input: DisableSubscriberInput): NotificationSubscriberState {
       assertSubscriberId(input?.subscriberId);
       assertSafeInt(input?.disabledAt, 'disabledAt', 0);
-      if (typeof input.reason !== 'string' || input.reason.length > REASON_MAX) {
-        invalid('reason', `must be a string of at most ${REASON_MAX} characters`);
-      }
+      const actor = input?.actor ?? 'system';
+      assertActor(actor);
+      assertReason(input?.reason);
+      assertOptionalGrace(input?.graceMs);
+      assertOptionalCloseCode(input?.closeCode);
       return withWrite(store, (tx) => {
         const subscriber = selectState(tx, input.subscriberId);
         if (subscriber === null) {
@@ -495,6 +576,15 @@ export function createRetentionRepository(store: Store) {
               WHERE subscriber_id = ? AND state = 'active'`,
           ).run(input.disabledAt, input.reason, input.disabledAt, input.subscriberId);
         }
+        insertSubscriberAudit(tx, {
+          subscriberId: input.subscriberId,
+          action: 'disable',
+          actor,
+          reason: input.reason,
+          happenedAt: input.disabledAt,
+          ...(input.graceMs === undefined ? {} : { graceMs: input.graceMs }),
+          ...(input.closeCode === undefined ? {} : { closeCode: input.closeCode }),
+        });
         const state = selectState(tx, input.subscriberId);
         if (state === null) {
           throw new PersistenceError('db_error', 'subscriber disable did not produce a state');
@@ -503,14 +593,45 @@ export function createRetentionRepository(store: Store) {
       });
     },
 
+    /** Record a disconnect while leaving the subscriber active for D-C grace. */
+    recordSubscriberDisconnect(
+      input: RecordSubscriberDisconnectInput,
+    ): NotificationSubscriberState {
+      assertSubscriberId(input?.subscriberId);
+      assertSafeInt(input?.disconnectedAt, 'disconnectedAt', 0);
+      return withWrite(store, (tx) => {
+        const subscriber = selectState(tx, input.subscriberId);
+        if (subscriber === null) {
+          throw new PersistenceError('subscriber_not_found', 'subscriber does not exist');
+        }
+        if (subscriber.subscriber.state !== 'active') {
+          throw new PersistenceError(
+            'invalid_argument',
+            'only an active subscriber can record a disconnect',
+          );
+        }
+        tx.prepare(
+          `UPDATE event_notification_subscribers
+              SET disconnected_at = ?, updated_at = ?
+            WHERE subscriber_id = ? AND state = 'active'`,
+        ).run(input.disconnectedAt, input.disconnectedAt, input.subscriberId);
+        const state = selectState(tx, input.subscriberId);
+        if (state === null) {
+          throw new PersistenceError('db_error', 'subscriber disconnect did not produce a state');
+        }
+        return state;
+      });
+    },
+
     /**
-     * Explicit enable only. If cursor < the live pruned_through, it records a
-     * gap and sets needs_resync. It never advances the cursor and never clears
-     * a previous gap; E4 owns resync.
+     * Explicit enable; writes a structured enable audit row. If cursor < the
+     * live pruned_through, it records a gap and sets needs_resync.
      */
     enableSubscriber(input: EnableSubscriberInput): EnableSubscriberResult {
       assertSubscriberId(input?.subscriberId);
       assertSafeInt(input?.enabledAt, 'enabledAt', 0);
+      assertActor(input?.actor);
+      assertReason(input?.reason);
       return withWrite(store, (tx) => {
         const subscriber = selectState(tx, input.subscriberId);
         if (subscriber === null) {
@@ -521,9 +642,17 @@ export function createRetentionRepository(store: Store) {
         }
         tx.prepare(
           `UPDATE event_notification_subscribers
-              SET state = 'active', disabled_at = NULL, disabled_reason = NULL, updated_at = ?
+              SET state = 'active', disabled_at = NULL, disabled_reason = NULL,
+                  disconnected_at = NULL, updated_at = ?
             WHERE subscriber_id = ? AND state IN ('active','disabled')`,
         ).run(input.enabledAt, input.subscriberId);
+        insertSubscriberAudit(tx, {
+          subscriberId: input.subscriberId,
+          action: 'enable',
+          actor: input.actor,
+          reason: input.reason,
+          happenedAt: input.enabledAt,
+        });
 
         const gaps: NotificationCursorRow[] = [];
         for (const cursor of subscriber.cursors) {
@@ -553,6 +682,22 @@ export function createRetentionRepository(store: Store) {
         }
         return { state, gaps };
       });
+    },
+
+    /** Restart-grace read: active subscribers with a persisted disconnect time. */
+    listDisconnectedActiveSubscribers(): readonly DisconnectedActiveSubscriber[] {
+      const rows = allRows<{ subscriber_id: string; disconnected_at: number }>(
+        readDatabaseOf(store).prepare(
+          `SELECT subscriber_id, disconnected_at
+             FROM event_notification_subscribers
+            WHERE state = 'active' AND disconnected_at IS NOT NULL
+            ORDER BY disconnected_at ASC, subscriber_id ASC`,
+        ),
+      );
+      return rows.map((row) => ({
+        subscriberId: String(row.subscriber_id),
+        disconnectedAt: Number(row.disconnected_at),
+      }));
     },
   };
 }

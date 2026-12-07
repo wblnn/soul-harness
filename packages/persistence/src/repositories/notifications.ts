@@ -29,6 +29,7 @@ export interface NotificationSubscriberRow {
   readonly updatedAt: number;
   readonly disabledAt: number | null;
   readonly disabledReason: string | null;
+  readonly disconnectedAt: number | null;
 }
 
 export interface NotificationCursorRow {
@@ -209,6 +210,10 @@ function mapSubscriber(row: Record<string, unknown>): NotificationSubscriberRow 
     updatedAt: Number(row['updated_at']),
     disabledAt: row['disabled_at'] === null ? null : Number(row['disabled_at']),
     disabledReason: row['disabled_reason'] === null ? null : String(row['disabled_reason']),
+    disconnectedAt:
+      row['disconnected_at'] === null || row['disconnected_at'] === undefined
+        ? null
+        : Number(row['disconnected_at']),
   };
 }
 
@@ -227,7 +232,7 @@ function mapCursor(row: Record<string, unknown>): NotificationCursorRow {
 function selectSubscriber(tx: Tx, subscriberId: string): NotificationSubscriberRow | null {
   const row = oneRow<Record<string, unknown>>(
     tx.prepare(
-      'SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason ' +
+      'SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason, disconnected_at ' +
         'FROM event_notification_subscribers WHERE subscriber_id = ?',
     ),
     subscriberId,
@@ -377,7 +382,7 @@ export function createNotificationRepository(store: Store) {
       const db = readDatabaseOf(store);
       const row = oneRow<Record<string, unknown>>(
         db.prepare(
-          'SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason ' +
+          'SELECT subscriber_id, state, created_at, updated_at, disabled_at, disabled_reason, disconnected_at ' +
             'FROM event_notification_subscribers WHERE subscriber_id = ?',
         ),
         subscriberId,
