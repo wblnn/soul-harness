@@ -54,7 +54,7 @@ const pageSchema = {
 
 const personaId = { type: 'string', pattern: PERSONA_ID_PATTERN } as const;
 const eventId = { type: 'string', pattern: EVENT_ID_PATTERN } as const;
-const sequence = { type: 'integer', minimum: 0 } as const;
+const sequence = { type: 'integer', minimum: 1 } as const;
 
 const nonTerminalEventRow = {
   type: 'object',
