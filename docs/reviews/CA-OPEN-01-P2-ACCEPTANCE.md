@@ -84,7 +84,7 @@
 | Owner | wblnn |
 | 日期 | 2026-12-05 |
 | 验收结论 | PASS |
-| 保留项 | projection 256/32 等运行参数追认；不阻塞 PASS |
+| 保留项 | projection 256/32 已于 2026-12-07 追认；保留项关闭。 |
 | 签署方式 | Owner 书面确认；本记录如实落盘 |
 
 归档的 [`REVIEW-RECORD.md`](CA-OPEN-01-P2/REVIEW-RECORD.md) 中“Owner 书面签署仍未完成”是审查时点陈述；Owner 签署以本 §5 为准。

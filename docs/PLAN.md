@@ -597,7 +597,7 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 | E6b — Capacity alerts / fault hardening / version de-hardcoding | 是。PR #39 | PASS（审查方：独立审查方（AI 架构审查）；日期/结论见 [REVIEW-RECORD.md](reviews/CA-OPEN-01-P2/REVIEW-RECORD.md)（E6b）；判定 PASS） | 已签署 PASS（2026-12-05） |
 
 - 批次验收记录：[`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md)。
-- Owner 整批验收：**已签署 PASS（2026-12-05）**，见该记录 §5；保留项为 projection 256/32 等参数追认。独立审查 PASS 是前置结论，不等于保留项自动关闭。
+- Owner 整批验收：**已签署 PASS（2026-12-05）**，见该记录 §5；projection 256/32 已于 2026-12-07 追认，保留项关闭。独立审查 PASS 是前置结论，保留项以 Owner 追认为准。
 - E6c 的管理 HTTP / Bearer / resync-skip-delete 路由、真实外部 v2 consumer、Event Snapshot 查询与生产订阅注册仍**未实现**，不在本表“已合并”范围内。
 - 本表不改变 SH-008E 的“整批等待最终独立验收签署”，也不改变 SH-009 的“整批尚未验收”。
 
