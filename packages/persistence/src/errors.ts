@@ -36,6 +36,7 @@ export const PERSISTENCE_ERROR_CODES = [
   'db_error',
   'sqlite_full',
   'notification_capacity_exceeded',
+  'snapshot_too_large',
   'subscriber_exists',
   'subscriber_not_found',
   'not_found',
