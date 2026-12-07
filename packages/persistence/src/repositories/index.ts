@@ -14,6 +14,7 @@ export type { EventNotificationOptions } from './event-status-notifications.js';
 import { createNotificationRepository } from './notifications.js';
 import { createRetentionRepository } from './retention.js';
 import { createDispositionRepository } from './dispositions.js';
+import { pageEventSnapshot, readEventSnapshot } from './event-snapshot.js';
 import { createPersonaRepository } from './personas.js';
 import { createRuntimeStateRepository } from './runtime-state.js';
 import { createSchemaMigrationsRepository } from './schema-migrations.js';
@@ -92,6 +93,17 @@ export type {
 } from './sessions.js';
 
 export { createEventRepository } from './events.js';
+export { pageEventSnapshot, readEventSnapshot } from './event-snapshot.js';
+export type {
+  EventSnapshot,
+  EventSnapshotLimits,
+  EventSnapshotPage,
+  EventSnapshotPersona,
+  EventSnapshotRow,
+  EventSnapshotScope,
+  PageEventSnapshotInput,
+  ReadEventSnapshotInput,
+} from './event-snapshot.js';
 export type {
   CommitP1EventInput,
   EventRepository,
@@ -134,6 +146,7 @@ export function createRepositories(
     personas: createPersonaRepository(store),
     sessions: createSessionRepository(store),
     events: createEventRepository(store, eventNotificationOptions),
+    eventSnapshot: { read: readEventSnapshot, page: pageEventSnapshot },
     notifications: createNotificationRepository(store),
     retention: createRetentionRepository(store),
     dispositions: createDispositionRepository(store),
