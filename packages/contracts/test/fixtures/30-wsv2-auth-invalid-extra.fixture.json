@@ -1,0 +1,10 @@
+{
+  "schema": "soul.ws.v2.auth",
+  "expect": "invalid",
+  "why": "unknown auth field",
+  "doc": {
+    "type": "auth",
+    "token": "token-value",
+    "extra": true
+  }
+}

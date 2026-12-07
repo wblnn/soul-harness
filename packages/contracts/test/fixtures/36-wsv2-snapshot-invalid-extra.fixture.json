@@ -1,0 +1,10 @@
+{
+  "schema": "soul.ws.v2.snapshot",
+  "expect": "invalid",
+  "why": "unknown snapshot envelope field",
+  "doc": {
+    "type": "snapshot",
+    "status": {},
+    "extra": true
+  }
+}

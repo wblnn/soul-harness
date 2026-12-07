@@ -1,0 +1,10 @@
+{
+  "schema": "soul.ws.v2.error",
+  "expect": "valid",
+  "why": "v2 stale snapshot error",
+  "doc": {
+    "type": "error",
+    "code": "stale_snapshot",
+    "snapshotId": "snp_abc"
+  }
+}

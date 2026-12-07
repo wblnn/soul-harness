@@ -77,8 +77,9 @@ function isClosed(schema: Readonly<Record<string, unknown>>): boolean {
 }
 
 describe('JSON Schema meta-validity', () => {
-  it('registers ten messages', () => {
-    expect(SCHEMA_IDS).toHaveLength(10);
+  it('keeps the id list and registry in a structural one-to-one relation', () => {
+    expect(SCHEMA_IDS.length).toBe(Object.keys(SCHEMAS).length);
+    expect(new Set(SCHEMA_IDS).size).toBe(SCHEMA_IDS.length);
   });
 
   it('every registered schema is a valid draft-07 document', () => {

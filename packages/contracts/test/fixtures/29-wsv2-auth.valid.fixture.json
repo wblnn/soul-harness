@@ -1,0 +1,14 @@
+{
+  "schema": "soul.ws.v2.auth",
+  "expect": "valid",
+  "why": "minimal auth with one subscription persona",
+  "doc": {
+    "type": "auth",
+    "token": "token-value",
+    "subscription": {
+      "personaIds": [
+        "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC"
+      ]
+    }
+  }
+}

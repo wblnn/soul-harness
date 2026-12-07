@@ -104,6 +104,33 @@ export {
 } from './version.js';
 export type { StimulusInputVersion, StimulusVersion } from './version.js';
 
+export { WS_V1_SUBPROTOCOL, WS_V2_SUBPROTOCOL, selectWsSubprotocol } from './ws/subprotocol.js';
+export type { WsSubprotocol } from './ws/subprotocol.js';
+
+export { WS_V2_ERROR_CODES, WS_V2_INVALIDATION_REASONS } from './ws/v2.js';
+export type {
+  WsV2Auth,
+  WsV2C6Boundary,
+  WsV2ClientMessage,
+  WsV2Error,
+  WsV2ErrorCode,
+  WsV2EventRow,
+  WsV2EventSnapshot,
+  WsV2EventStatus,
+  WsV2Hello,
+  WsV2InvalidationReason,
+  WsV2Page,
+  WsV2ProjectionInvalidation,
+  WsV2ProjectionMembership,
+  WsV2Pull,
+  WsV2Scope,
+  WsV2ServerMessage,
+  WsV2ShuttingDown,
+  WsV2Snapshot,
+  WsV2SnapshotComplete,
+  WsV2SnapshotCompletePersona,
+} from './ws/v2.js';
+
 export {
   ARCHIVE_DISPOSITIONS,
   ARCHIVE_STATES,
@@ -191,5 +218,16 @@ export {
   errorResponseSchema,
   stimulusInputV1Schema,
   stimulusV1Schema,
+  wsV2AuthSchema,
+  wsV2ErrorSchema,
+  wsV2EventSnapshotSchema,
+  wsV2EventStatusSchema,
+  wsV2HelloSchema,
+  wsV2ProjectionInvalidationSchema,
+  wsV2ProjectionMembershipSchema,
+  wsV2PullSchema,
+  wsV2ShuttingDownSchema,
+  wsV2SnapshotCompleteSchema,
+  wsV2SnapshotSchema,
 } from './schemas/index.js';
 export type { JsonSchema, SchemaId } from './schemas/index.js';

@@ -1,0 +1,11 @@
+{
+  "schema": "soul.ws.v2.pull",
+  "expect": "valid",
+  "why": "full-snapshot pull with persona narrowing",
+  "doc": {
+    "type": "pull",
+    "personaIds": [
+      "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC"
+    ]
+  }
+}

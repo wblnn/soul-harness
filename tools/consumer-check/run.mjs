@@ -21,6 +21,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 
 import {
   ERROR_MESSAGES,
+  SCHEMAS,
   SCHEMA_IDS,
   STIMULUS_INPUT_VERSION,
   isCoreId,
@@ -31,7 +32,17 @@ import {
 import * as persistence from '@soul-harness/persistence';
 import * as runtime from '@soul-harness/runtime';
 
-assert.equal(SCHEMA_IDS.length, 10, 'expected 10 registered schemas');
+assert.equal(
+  SCHEMA_IDS.length,
+  Object.keys(SCHEMAS).length,
+  'SCHEMA_IDS and SCHEMAS must stay one-to-one',
+);
+assert.equal(SCHEMA_IDS.includes('soul.ws.v2.auth'), true, 'v2 auth schema must be registered');
+assert.equal(
+  SCHEMA_IDS.includes('soul.ws.v2.shutting_down'),
+  true,
+  'v2 shutdown schema must be registered',
+);
 assert.equal(STIMULUS_INPUT_VERSION, 'soul.stimulus.input.v1');
 assert.equal(stimulusInputV1Schema.$id, 'soul.stimulus.input.v1');
 assert.equal(isPersonaId('psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC'), true);

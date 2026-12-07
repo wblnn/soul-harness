@@ -2,14 +2,16 @@
 
 - **地位**：线协议（HTTP / WS / IPC / JSON）的**唯一权威定义**。任何模块需要跨边界传数据，
   类型与 Schema 都取自本包，不得各自复制一份。
-- **状态**：**已实现（协议层）**。类型、枚举、10 份 JSON Schema 与纯格式校验已落地并有测试；
+- **状态**：**已实现（协议层）**。类型、枚举、21 份 JSON Schema 与纯格式校验已落地并有测试；
   测试路径 `packages/contracts/test/`，命令见本文末尾。
-- **契约版本**：`CONTRACTS_VERSION = 1.1.0`（1.1.0 引入双层信封、append 判别联合、错误文案目录）。
+- **契约版本**：`CONTRACTS_VERSION = 1.2.0`（1.2.0 加入 `soul.ws.v2` wire 形状；不表示 v2 传输已实现）。
 - **上位文档**：`docs/architecture/IDENTITY-PROTOCOL.md`、`DATA-MODEL.md`、`RUNTIME-LIFECYCLE.md` §7、
   `TRUST-BOUNDARIES.md` §5.4–§5.5 与 §6（输入信任边界）、`MODULES.md` §2–§3。
 
 > "已实现"仅指**契约**已实现并经过测试，**不表示**运行时、存储、Ingress 或 Archive Writer 存在。
 > 本包不启动任何进程，不打开任何文件。
+>
+> **v2 边界（1.2.0）**：`soul.ws.v2` 只提供 wire Schema、严格类型、子协议常量与纯选择函数；不提供 Daemon 接线、订阅状态、投影状态、socket/HTTP 或数据库读取。v1 的 Schema／类型／fixtures 不变。
 
 ---
 
@@ -22,7 +24,7 @@
 | 信封 | **两层**：`StimulusInputV1`（适配器提交，无 `receivedAt`）与 `StimulusV1`（Ingress 归一化，`receivedAt` 必填） |
 | 响应 | `AckResponse`（只有 `eventId` + `status`）、`ErrorResponse`（`ErrorCode` + **固定的** `message`） |
 | Archive IPC | `append` / `status` / `compare` **三套独立的请求与响应**；`append` 响应是四型判别联合 |
-| Schema | 10 份 draft-07 JSON Schema，按 `$id` 注册在 `SCHEMAS` 中 |
+| Schema | 21 份 draft-07 JSON Schema（v1 既有 10 份 + v2 wire 11 份），按 `$id` 注册在 `SCHEMAS` 中 |
 | 常量 | 两个协议版本、错误码到 HTTP 状态码的映射、错误文案目录、可重试错误码 |
 
 ## 2. 不负责什么（硬边界）
@@ -56,7 +58,7 @@ packages/contracts/
 │  ├─ errors/{codes,error-response}.ts
 │  ├─ envelope/v1.ts         # StimulusInputV1 + StimulusV1
 │  ├─ archive/ipc.ts         # 三接口 + append 判别联合
-│  └─ schemas/               # 10 份 draft-07 Schema + SCHEMAS 注册表
+│  └─ schemas/               # 21 份 draft-07 Schema + SCHEMAS 注册表（含 v2 wire）
 └─ test/                     # vitest + fixtures
 ```
 
@@ -165,7 +167,7 @@ pnpm --filter @soul-harness/contracts build
 | `test/ack-error.test.ts` | ACK 最小性；**错误文案目录**：拒绝自造文案、异常串、回显正文、错误配对 |
 | `test/archive-ipc.test.ts` | 三接口独立性；`append` 四型合法 + 13 种非法组合；`compare` 三值判定 |
 | `test/type-assertions.test.ts` | `append` 响应联合的**编译期**负例（`@ts-expect-error`） |
-| `test/schemas.test.ts` | 10 份 Schema 的 meta-schema 合法性、`$id` 与注册表一致、双层差异、错误文案钉死、响应无内容字段 |
+| `test/schemas.test.ts` | 注册表结构一致性、Schema 的 meta-schema 合法性、`$id` 与注册表一致、双层差异、错误文案钉死、响应无内容字段 |
 | `test/fixtures.test.ts` | 30 个正反 fixture 逐一过真实 ajv 校验器 |
 
 **测试是真实调用 Schema 校验器**（ajv，`strict: true`），没有 mock 校验结果。

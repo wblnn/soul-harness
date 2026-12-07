@@ -1,0 +1,11 @@
+{
+  "schema": "soul.ws.v2.snapshot",
+  "expect": "valid",
+  "why": "status snapshot envelope",
+  "doc": {
+    "type": "snapshot",
+    "status": {
+      "phase": "RUNNING"
+    }
+  }
+}

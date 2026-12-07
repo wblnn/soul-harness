@@ -1,0 +1,11 @@
+{
+  "schema": "soul.ws.v2.hello",
+  "expect": "invalid",
+  "why": "v1 protocol on a v2 hello",
+  "doc": {
+    "type": "hello",
+    "protocol": "soul.ws.v1",
+    "serverTime": 1760000000000,
+    "subscriberId": "sub_abc"
+  }
+}

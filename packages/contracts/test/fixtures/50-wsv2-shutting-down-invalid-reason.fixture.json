@@ -1,0 +1,9 @@
+{
+  "schema": "soul.ws.v2.shutting_down",
+  "expect": "invalid",
+  "why": "wrong shutdown reason",
+  "doc": {
+    "type": "shutting_down",
+    "reason": "other"
+  }
+}

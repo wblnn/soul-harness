@@ -1,0 +1,9 @@
+{
+  "schema": "soul.ws.v2.pull",
+  "expect": "invalid",
+  "why": "unknown pull field",
+  "doc": {
+    "type": "pull",
+    "extra": true
+  }
+}

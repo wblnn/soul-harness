@@ -1,0 +1,16 @@
+{
+  "schema": "soul.ws.v2.projection_membership",
+  "expect": "valid",
+  "why": "C6 exit tombstone",
+  "doc": {
+    "type": "projection_membership",
+    "personaId": "psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC",
+    "c6": {
+      "version": 2,
+      "epoch": 1
+    },
+    "kind": "exit",
+    "memberId": "evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABD",
+    "tombstone": true
+  }
+}
