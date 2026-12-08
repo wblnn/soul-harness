@@ -378,3 +378,61 @@ describe('E3/E5 integration', () => {
     expect(consumer.getState(PERSONA_A)?.calibrated).toBe(false);
   });
 });
+describe('E4b-0 authoritative membership read', () => {
+  it('returns current P(t) members with H and scope from one E2 read', () => {
+    const { service } = setup();
+    const membership = service.readAuthoritativeMembership({
+      personaIds: [PERSONA_A, PERSONA_B],
+      snapshotLimits: LIMITS,
+      now: 1_000,
+    });
+    const a = membership.personas.find((persona) => persona.personaId === PERSONA_A);
+    const b = membership.personas.find((persona) => persona.personaId === PERSONA_B);
+    expect(a).toMatchObject({
+      h: 5,
+      members: [EVENT_A1, EVENT_A3, EVENT_A2],
+      scope: { complete: true },
+    });
+    expect(b).toMatchObject({ h: 1, members: [EVENT_B1] });
+    expect(membership.totalItems).toBe(4);
+    expect('snapshotId' in membership).toBe(false);
+    expect('page' in membership).toBe(false);
+  });
+
+  it('re-evaluates the terminal window at the supplied now', () => {
+    const { service } = setup();
+    const membership = service.readAuthoritativeMembership({
+      personaIds: [PERSONA_A, PERSONA_B],
+      snapshotLimits: LIMITS,
+      now: 2_000,
+    });
+    const a = membership.personas.find((persona) => persona.personaId === PERSONA_A);
+    const b = membership.personas.find((persona) => persona.personaId === PERSONA_B);
+    expect(a?.members).toEqual([EVENT_A1]);
+    // B1 is still accepted/active, not a terminal row; active rows never age out.
+    expect(b?.members).toEqual([EVENT_B1]);
+  });
+
+  it('does not replace or invalidate a client snapshot', () => {
+    const { service } = setup();
+    const snapshot = read(service);
+    service.readAuthoritativeMembership({
+      personaIds: [PERSONA_A, PERSONA_B],
+      snapshotLimits: LIMITS,
+      now: 2_000,
+    });
+    const page = service.page(snapshot, { personaId: PERSONA_A, pageSize: 1 });
+    expect(page.rows.map((row) => row.eventId)).toEqual([EVENT_A1]);
+  });
+
+  it('propagates snapshot_too_large instead of inventing membership', () => {
+    const { service } = setup();
+    expect(() =>
+      service.readAuthoritativeMembership({
+        personaIds: [PERSONA_A, PERSONA_B],
+        snapshotLimits: { ...LIMITS, maxItemsPerSnapshot: 1 },
+        now: 1_000,
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'snapshot_too_large' }));
+  });
+});
