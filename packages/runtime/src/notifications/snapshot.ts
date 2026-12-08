@@ -63,8 +63,36 @@ export interface RuntimeSnapshotPage {
   readonly hasMore: boolean;
 }
 
+export interface RuntimeAuthoritativeMembershipReadInput {
+  readonly personaIds: readonly PersonaId[];
+  readonly snapshotLimits: EventSnapshotLimits;
+  readonly now: number;
+}
+
+export interface RuntimeAuthoritativeMembershipPersona {
+  readonly personaId: PersonaId;
+  readonly h: number;
+  readonly members: readonly EventId[];
+  readonly scope: EventSnapshotScope;
+}
+
+/**
+ * Sweep-only view of authoritative membership.
+ *
+ * Deliberately has no snapshotId and no page source: it is a new single E2 read,
+ * not a client snapshot. A `snapshot_too_large` error is propagated unchanged.
+ */
+export interface RuntimeAuthoritativeMembership {
+  readonly personas: readonly RuntimeAuthoritativeMembershipPersona[];
+  readonly totalItems: number;
+  readonly totalBytes: number;
+}
+
 export interface RuntimeSnapshotService {
   read(input: RuntimeSnapshotReadInput): RuntimeSnapshot;
+  readAuthoritativeMembership(
+    input: RuntimeAuthoritativeMembershipReadInput,
+  ): RuntimeAuthoritativeMembership;
   page(
     snapshot: RuntimeSnapshot,
     input: { readonly personaId: PersonaId; readonly cursor?: string; readonly pageSize: number },
@@ -141,6 +169,33 @@ export function createRuntimeSnapshotService(
   }
 
   return {
+    readAuthoritativeMembership(
+      input: RuntimeAuthoritativeMembershipReadInput,
+    ): RuntimeAuthoritativeMembership {
+      if (input === null || typeof input !== 'object') invalid('input', 'is required');
+      if (!Array.isArray(input.personaIds) || input.personaIds.length === 0) {
+        invalid('personaIds', 'must contain at least one PersonaId');
+      }
+      for (const personaId of input.personaIds) {
+        if (!isPersonaId(personaId)) invalid('personaIds', 'must contain PersonaIds');
+      }
+      const persisted = readEventSnapshot(options.store, {
+        personaIds: input.personaIds,
+        snapshotLimits: input.snapshotLimits,
+        now: input.now,
+      });
+      return {
+        personas: persisted.personas.map((persona) => ({
+          personaId: persona.personaId,
+          h: persona.h,
+          members: persona.members,
+          scope: persona.scope,
+        })),
+        totalItems: persisted.totalItems,
+        totalBytes: persisted.totalBytes,
+      };
+    },
+
     read(input: RuntimeSnapshotReadInput): RuntimeSnapshot {
       assertReadInput(input);
       const sByPersona = sFor(input.subscriptions, input.personaIds);

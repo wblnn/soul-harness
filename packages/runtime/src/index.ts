@@ -114,6 +114,9 @@ export type {
 
 export { createRuntimeSnapshotService } from './notifications/snapshot.js';
 export type {
+  RuntimeAuthoritativeMembership,
+  RuntimeAuthoritativeMembershipPersona,
+  RuntimeAuthoritativeMembershipReadInput,
   RuntimeSnapshot,
   RuntimeSnapshotEventRow,
   RuntimeSnapshotPage,
