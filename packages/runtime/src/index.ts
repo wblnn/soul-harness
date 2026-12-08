@@ -133,6 +133,19 @@ export type {
   RuntimeMembershipState,
 } from './notifications/membership.js';
 
+export { createNotificationSubscriberLifecycle } from './notifications/subscriber-lifecycle.js';
+export type {
+  DisableSubscriberLifecycleInput,
+  EnableSubscriberLifecycleInput,
+  NotificationSubscriberLifecycle,
+  RecordSubscriberDisconnectLifecycleInput,
+  RegisterSubscriberLifecycleInput,
+  SubscriberLifecycleOptions,
+} from './notifications/subscriber-lifecycle.js';
+
+export { createNotificationConsumerRouter } from './notifications/consumer-router.js';
+export type { NotificationConsumerRouter } from './notifications/consumer-router.js';
+
 export { createNotificationOperations } from './notifications/operations.js';
 export type { NotificationOperations } from './notifications/operations.js';
 
