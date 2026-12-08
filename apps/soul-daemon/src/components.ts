@@ -14,8 +14,11 @@
 
 import type { Store } from '@soul-harness/persistence';
 import {
+  createNotificationConsumerRouter,
   createNotificationDispatcher,
   createNotificationOperations,
+  createNotificationSubscriberLifecycle,
+  createRuntimeSnapshotService,
   createPersonaLifecycle,
   createProjectionConsumer,
   createRetentionCoordinator,
@@ -23,8 +26,10 @@ import {
   createStimulusIngress,
   recoverRuntime,
   type NotificationConsumer,
+  type NotificationConsumerRouter,
   type NotificationDispatcher,
   type NotificationOperations,
+  type NotificationSubscriberLifecycle,
   type PersonaLifecycle,
   type PersonaLifecycleOptions,
   type ProjectionConsumer,
@@ -32,12 +37,16 @@ import {
   type RetentionCoordinator,
   type RuntimeLogFields,
   type RuntimeLogger,
+  type RuntimeSnapshotService,
   type StimulusIngress,
   type TaskHandler,
   type TaskScheduler,
 } from '@soul-harness/runtime';
 
+import type { EventSnapshotLimits } from '@soul-harness/persistence';
+
 import type { DaemonConfig } from './config.js';
+import type { WsV2Config } from './api/ws-v2.js';
 import type { Logger } from './logger.js';
 
 export function adaptRuntimeLogger(logger: Logger): RuntimeLogger {
@@ -172,18 +181,29 @@ export interface DaemonNotificationComponents {
   readonly retention: RetentionCoordinator;
   readonly operations: NotificationOperations;
   readonly projection: ProjectionConsumer;
+  readonly router: NotificationConsumerRouter;
+  readonly lifecycle: NotificationSubscriberLifecycle;
+  readonly snapshotService: RuntimeSnapshotService;
+  readonly v2Config: WsV2Config;
 }
 
-/**
- * E6a assembles the notification subsystem but does not own a v2 consumer.
- * No subscriber is registered by the daemon, so the dispatcher is idle. If a
- * subscriber is ever registered without E6b wiring a real consumer, the
- * fallback fails the delivery instead of pretending it was delivered.
- */
-const UNCONFIGURED_CONSUMER: NotificationConsumer = () => {
-  throw new Error('notification consumer is not configured');
-};
+/** Owner defaults from P2-WSV2-PLAN §10.1. Configurable; not schema. */
+export const DEFAULT_V2_SNAPSHOT_LIMITS: EventSnapshotLimits = Object.freeze({
+  terminalMaxAgeMs: 86_400_000,
+  terminalMaxItemsPerPersona: 100,
+  pageSize: 50,
+  maxItemsPerSnapshot: 5_000,
+  maxBytesPerSnapshot: 4 * 1024 * 1024,
+});
 
+export const DEFAULT_V2_DISCONNECT_GRACE_MS = 30_000;
+export const DEFAULT_V2_MEMBERSHIP_SWEEP_MS = 60_000;
+
+/**
+ * E4b assembles the notification subsystem and the per-subscriber router used
+ * by WS v2. Claims route through the router; an unregistered subscriber fails
+ * the attempt instead of being ACKed.
+ */
 export function createDaemonNotifications(input: {
   readonly store: Store;
   readonly logger: RuntimeLogger;
@@ -192,7 +212,12 @@ export function createDaemonNotifications(input: {
   /** Test seam / future E6b wiring. Defaults to an explicit failure consumer. */
   readonly consumer?: NotificationConsumer;
 }): DaemonNotificationComponents {
-  const consumer = input.consumer ?? UNCONFIGURED_CONSUMER;
+  const router = createNotificationConsumerRouter();
+  const lifecycle = createNotificationSubscriberLifecycle({
+    store: input.store,
+    now: input.now,
+  });
+  const consumer = input.consumer ?? router.consumer;
   return {
     dispatcher: createNotificationDispatcher({
       store: input.store,
@@ -211,5 +236,14 @@ export function createDaemonNotifications(input: {
     projection: createProjectionConsumer({
       config: input.notifications.projection,
     }),
+    router,
+    lifecycle,
+    snapshotService: createRuntimeSnapshotService({ store: input.store }),
+    v2Config: {
+      snapshotLimits: DEFAULT_V2_SNAPSHOT_LIMITS,
+      disconnectGraceMs: DEFAULT_V2_DISCONNECT_GRACE_MS,
+      membershipSweepMs: DEFAULT_V2_MEMBERSHIP_SWEEP_MS,
+      projection: input.notifications.projection,
+    },
   };
 }

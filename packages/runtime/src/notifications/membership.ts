@@ -242,7 +242,7 @@ export function createProjectionMembershipCoordinator(
       const handle = timers.setInterval(onSweepDue, options.membershipSweepMs);
       if (handle !== null && typeof handle === 'object' && 'unref' in handle) {
         const unref = (handle as { unref?: () => void }).unref;
-        unref?.();
+        unref?.call(handle);
       }
       timer = handle;
     },

@@ -84,6 +84,7 @@ export type ClaimNotificationResult =
       readonly reason:
         | 'not_registered'
         | 'not_active'
+        | 'disconnected'
         | 'needs_resync'
         | 'lease_active'
         | 'backoff'
@@ -440,6 +441,9 @@ export function createNotificationRepository(store: Store) {
         }
         if (subscriber.state !== 'active') {
           return { status: 'idle', reason: 'not_active' } as const;
+        }
+        if (subscriber.disconnectedAt !== null) {
+          return { status: 'idle', reason: 'disconnected' } as const;
         }
 
         const cursor = selectCursor(tx, input.subscriberId, input.personaId);

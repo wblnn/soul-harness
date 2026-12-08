@@ -12,6 +12,8 @@ import type { IncomingMessage } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket as WsSocket } from '@fastify/websocket';
 
+import { selectWsSubprotocol, WS_V2_SUBPROTOCOL } from '@soul-harness/contracts';
+
 import type { DaemonApi } from './daemon-api.js';
 import type { ApiTokenVerifier } from './token.js';
 import {
@@ -23,6 +25,7 @@ import {
   shuttingDownMessage,
   snapshotMessage,
 } from './ws-protocol.js';
+import { WsV2Connection, type WsV2Services } from './ws-v2.js';
 
 const MAX_UNAUTHENTICATED = 16;
 const MAX_AUTHENTICATED = 32;
@@ -43,11 +46,19 @@ export interface WebSocketHubOptions {
   readonly api: DaemonApi;
   readonly token: ApiTokenVerifier;
   readonly clock?: () => number;
+  readonly v2?: WsV2Services;
 }
 
-interface Slot {
+export interface SocketSlot {
   released: boolean;
   authenticated: boolean;
+}
+
+type Slot = SocketSlot;
+
+interface ConnectionLike {
+  shutdown(): void;
+  terminate(): void;
 }
 
 interface QueueItem {
@@ -326,7 +337,8 @@ export class WebSocketHub {
   readonly #token: ApiTokenVerifier;
   readonly #clock: () => number;
   readonly #authTimeoutMs: number;
-  readonly #connections = new Set<ClientConnection>();
+  readonly #connections = new Set<ConnectionLike>();
+  readonly #v2: WsV2Services | undefined;
   readonly #unauthSlots = new Set<Slot>();
   readonly #authSlots = new Set<Slot>();
   readonly #pending = new Map<IncomingMessage, Slot>();
@@ -338,6 +350,7 @@ export class WebSocketHub {
     this.#token = options.token;
     this.#clock = options.clock ?? ((): number => Date.now());
     this.#authTimeoutMs = AUTH_TIMEOUT_MS;
+    this.#v2 = options.v2;
   }
 
   get isDraining(): boolean {
@@ -346,6 +359,10 @@ export class WebSocketHub {
 
   now(): number {
     return this.#clock();
+  }
+
+  get token(): ApiTokenVerifier {
+    return this.#token;
   }
 
   verifyToken(token: string): boolean {
@@ -438,12 +455,23 @@ export class WebSocketHub {
         socket.close(WS_CLOSE.daemonStop, 'daemon_stop');
         return;
       }
+      const protocol = selectWsSubprotocol(request.headers['sec-websocket-protocol']);
+      if (protocol === WS_V2_SUBPROTOCOL) {
+        if (this.#v2 === undefined) {
+          this.release(slot);
+          socket.close(WS_CLOSE.serverBusy, 'v2_unavailable');
+          return;
+        }
+        const connection = new WsV2Connection(socket, this, slot, this.#v2);
+        this.#connections.add(connection);
+        return;
+      }
       const connection = new ClientConnection(socket, this, slot, this.#authTimeoutMs);
       this.#connections.add(connection);
     });
   }
 
-  remove(connection: ClientConnection): void {
+  remove(connection: ConnectionLike): void {
     this.#connections.delete(connection);
   }
 
