@@ -47,6 +47,15 @@ export const CONFIG_ENV_VARS = {
   notificationCapacityPollMs: 'SOUL_NOTIFICATION_CAPACITY_POLL_MS',
   notificationProjectionMaxPending: 'SOUL_NOTIFICATION_PROJECTION_MAX_PENDING',
   notificationProjectionMaxReorder: 'SOUL_NOTIFICATION_PROJECTION_MAX_REORDER',
+  notificationV2TerminalMaxAgeMs: 'SOUL_NOTIFICATION_V2_TERMINAL_MAX_AGE_MS',
+  notificationV2TerminalMaxItems: 'SOUL_NOTIFICATION_V2_TERMINAL_MAX_ITEMS_PER_PERSONA',
+  notificationV2PageSize: 'SOUL_NOTIFICATION_V2_PAGE_SIZE',
+  notificationV2MaxItems: 'SOUL_NOTIFICATION_V2_MAX_ITEMS_PER_SNAPSHOT',
+  notificationV2MaxBytes: 'SOUL_NOTIFICATION_V2_MAX_BYTES_PER_SNAPSHOT',
+  notificationV2PendingMessages: 'SOUL_NOTIFICATION_V2_MAX_PENDING_PUSH_MESSAGES',
+  notificationV2PendingBytes: 'SOUL_NOTIFICATION_V2_MAX_PENDING_PUSH_BYTES',
+  notificationV2DisconnectGraceMs: 'SOUL_NOTIFICATION_V2_DISCONNECT_GRACE_MS',
+  notificationV2MembershipSweepMs: 'SOUL_NOTIFICATION_V2_MEMBERSHIP_SWEEP_MS',
 } as const;
 
 export const CONFIG_LIMITS = {
@@ -75,6 +84,15 @@ export const CONFIG_LIMITS = {
   notificationCapacityPollMs: { min: 10, max: 600_000, fallback: 60_000 },
   notificationProjectionMaxPending: { min: 1, max: 100_000, fallback: 256 },
   notificationProjectionMaxReorder: { min: 0, max: 100_000, fallback: 32 },
+  notificationV2TerminalMaxAgeMs: { min: 1, max: 2_147_483_647, fallback: 86_400_000 },
+  notificationV2TerminalMaxItems: { min: 1, max: 1_000_000, fallback: 100 },
+  notificationV2PageSize: { min: 1, max: 500, fallback: 50 },
+  notificationV2MaxItems: { min: 1, max: 1_000_000, fallback: 5_000 },
+  notificationV2MaxBytes: { min: 1, max: 67_108_864, fallback: 4_194_304 },
+  notificationV2PendingMessages: { min: 1, max: 64, fallback: 32 },
+  notificationV2PendingBytes: { min: 1, max: 1_048_576, fallback: 524_288 },
+  notificationV2DisconnectGraceMs: { min: 1, max: 600_000, fallback: 30_000 },
+  notificationV2MembershipSweepMs: { min: 100, max: 86_400_000, fallback: 60_000 },
 } as const;
 
 /**
@@ -126,10 +144,23 @@ export interface NotificationProjectionConfig {
   readonly maxReorderPerPersona: number;
 }
 
+export interface NotificationV2Config {
+  readonly terminalMaxAgeMs: number;
+  readonly terminalMaxItemsPerPersona: number;
+  readonly pageSize: number;
+  readonly maxItemsPerSnapshot: number;
+  readonly maxBytesPerSnapshot: number;
+  readonly maxPendingPushMessages: number;
+  readonly maxPendingPushBytes: number;
+  readonly disconnectGraceMs: number;
+  readonly membershipSweepMs: number;
+}
+
 export interface NotificationConfig {
   readonly dispatcher: NotificationDispatcherConfig;
   readonly retention: NotificationRetentionConfig;
   readonly projection: NotificationProjectionConfig;
+  readonly v2: NotificationV2Config;
   readonly capacityRows: number;
   readonly capacityWarnPercent: number;
   readonly capacityCriticalPercent: number;
@@ -384,6 +415,53 @@ export function loadConfig(
         CONFIG_LIMITS.notificationProjectionMaxReorder,
       ),
     }),
+    v2: Object.freeze({
+      terminalMaxAgeMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2TerminalMaxAgeMs,
+        CONFIG_LIMITS.notificationV2TerminalMaxAgeMs,
+      ),
+      terminalMaxItemsPerPersona: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2TerminalMaxItems,
+        CONFIG_LIMITS.notificationV2TerminalMaxItems,
+      ),
+      pageSize: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2PageSize,
+        CONFIG_LIMITS.notificationV2PageSize,
+      ),
+      maxItemsPerSnapshot: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2MaxItems,
+        CONFIG_LIMITS.notificationV2MaxItems,
+      ),
+      maxBytesPerSnapshot: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2MaxBytes,
+        CONFIG_LIMITS.notificationV2MaxBytes,
+      ),
+      maxPendingPushMessages: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2PendingMessages,
+        CONFIG_LIMITS.notificationV2PendingMessages,
+      ),
+      maxPendingPushBytes: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2PendingBytes,
+        CONFIG_LIMITS.notificationV2PendingBytes,
+      ),
+      disconnectGraceMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2DisconnectGraceMs,
+        CONFIG_LIMITS.notificationV2DisconnectGraceMs,
+      ),
+      membershipSweepMs: readOptionalInt(
+        env,
+        CONFIG_ENV_VARS.notificationV2MembershipSweepMs,
+        CONFIG_LIMITS.notificationV2MembershipSweepMs,
+      ),
+    }),
     capacityRows: readOptionalInt(
       env,
       CONFIG_ENV_VARS.notificationCapacityRows,
@@ -417,6 +495,20 @@ export function loadConfig(
       'config_invalid',
       `${CONFIG_ENV_VARS.notificationRetryMaxMs} must be greater than or equal to ${CONFIG_ENV_VARS.notificationRetryBaseMs}`,
       { details: { variable: CONFIG_ENV_VARS.notificationRetryMaxMs } },
+    );
+  }
+  if (notifications.v2.maxPendingPushMessages > 64) {
+    throw new DaemonError(
+      'config_invalid',
+      `${CONFIG_ENV_VARS.notificationV2PendingMessages} must not exceed the 64-message connection budget`,
+      { details: { variable: CONFIG_ENV_VARS.notificationV2PendingMessages } },
+    );
+  }
+  if (notifications.v2.maxPendingPushBytes > 1024 * 1024) {
+    throw new DaemonError(
+      'config_invalid',
+      `${CONFIG_ENV_VARS.notificationV2PendingBytes} must not exceed the 1 MiB connection budget`,
+      { details: { variable: CONFIG_ENV_VARS.notificationV2PendingBytes } },
     );
   }
 

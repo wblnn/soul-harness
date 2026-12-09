@@ -129,6 +129,8 @@ function mapError(error: unknown): unknown {
       case 'not_dead_letter':
       case 'already_disposed':
         return new ApiError('conflict', { cause: error });
+      case 'sqlite_full':
+        return new ApiError('unavailable', { cause: error });
       case 'db_error':
         return new ApiError('internal_error', { cause: error });
       default:
