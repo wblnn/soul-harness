@@ -1,6 +1,8 @@
-/** Local `soul.ws.v1` protocol types and bounded message parsing. */
+/** Local WebSocket protocol types and bounded message parsing. */
 
-export const WS_SUBPROTOCOL = 'soul.ws.v1';
+import { selectWsSubprotocol, WS_V1_SUBPROTOCOL } from '@soul-harness/contracts';
+
+export const WS_SUBPROTOCOL = WS_V1_SUBPROTOCOL;
 export const WS_MAX_FRAME_BYTES = 4096;
 
 export const WS_CLOSE = {
@@ -106,13 +108,7 @@ export function parsePullFrame(data: unknown): 'pull' {
 }
 
 export function hasSubprotocol(header: unknown): boolean {
-  if (typeof header !== 'string') {
-    return false;
-  }
-  return header
-    .split(',')
-    .map((part) => part.trim())
-    .includes(WS_SUBPROTOCOL);
+  return typeof header === 'string' && selectWsSubprotocol(header) !== null;
 }
 
 export interface ServerHello {

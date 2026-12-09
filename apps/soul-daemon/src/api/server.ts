@@ -23,7 +23,9 @@ import { sendHttpError } from './http/errors.js';
 import { applyCors, assertHost, assertOrigin } from './http/host-origin.js';
 import { TokenBucket } from './http/limits.js';
 import { WebSocketHub } from './ws.js';
+import type { WsV2Services } from './ws-v2.js';
 import { hasSubprotocol, WS_MAX_FRAME_BYTES, WS_SUBPROTOCOL } from './ws-protocol.js';
+import { selectWsSubprotocol, WS_V2_SUBPROTOCOL } from '@soul-harness/contracts';
 import { registerEventReadRoutes } from './routes/events-read.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerPersonaReadRoutes } from './routes/personas-read.js';
@@ -52,6 +54,8 @@ export interface LocalApiServerOptions {
   readonly port?: number;
   /** Fake monotonic clock for token-bucket tests. */
   readonly clock?: () => number;
+  /** E4b v2 connection services; omitted in v1-only tests. */
+  readonly v2?: WsV2Services;
 }
 
 interface ServerRuntime {
@@ -73,13 +77,24 @@ function createApp(options: LocalApiServerOptions, getState: () => LocalApiState
   const bucket = new TokenBucket({
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
-  const hub = new WebSocketHub({ api: options.api, token: options.token });
+  const hub = new WebSocketHub({
+    api: options.api,
+    token: options.token,
+    ...(options.v2 === undefined ? {} : { v2: options.v2 }),
+  });
 
   app.register(websocket, {
     options: {
       maxPayload: WS_MAX_FRAME_BYTES,
-      handleProtocols: (protocols: Set<string>) =>
-        protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false,
+      handleProtocols: (protocols: Set<string>) => {
+        const offered = [...protocols].join(',');
+        const selected = selectWsSubprotocol(offered);
+        if (selected === WS_V2_SUBPROTOCOL) {
+          if (options.v2 !== undefined) return WS_V2_SUBPROTOCOL;
+          return protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false;
+        }
+        return selected === WS_SUBPROTOCOL ? WS_SUBPROTOCOL : false;
+      },
       verifyClient: (
         info: { readonly req: IncomingMessage; readonly origin?: string },
         next: (

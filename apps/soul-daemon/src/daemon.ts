@@ -975,10 +975,26 @@ export class SoulDaemon {
         tasks: repositories.tasks,
         sessions: repositories.sessions,
       });
+      const notifications = this.#notifications;
+      if (notifications === null) {
+        throw new DaemonError(
+          'http_api_start_failed',
+          'notification components are missing before v2 wiring',
+        );
+      }
       this.#api = createLocalApiServer({
         api,
         token,
         readiness: () => this.#readiness(),
+        v2: {
+          api,
+          now,
+          lifecycle: notifications.lifecycle,
+          router: notifications.router,
+          snapshotService: notifications.snapshotService,
+          config: notifications.v2Config,
+          logger,
+        },
       });
     } catch (error) {
       this.#surface = API_FAILED_SURFACE;

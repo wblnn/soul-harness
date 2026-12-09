@@ -202,6 +202,23 @@ describe('notification claim and ACK', () => {
     expect(second.claim.sequence).toBe(2);
   });
 
+  it('skips a disconnected subscriber without claiming or dead-lettering', () => {
+    const store = openFixture();
+    seedPersonas(store);
+    register(store);
+    commit(store);
+    repos(store).retention.recordSubscriberDisconnect({
+      subscriberId: 'sub-one',
+      disconnectedAt: NOW,
+    });
+
+    expect(claim(store)).toStrictEqual({ status: 'idle', reason: 'disconnected' });
+    expect(repos(store).notifications.getSubscriberState('sub-one')?.cursors[0]).toMatchObject({
+      cursorSequence: 0,
+    });
+    expect(count(store, 'event_notification_attempts')).toBe(0);
+  });
+
   it('rejects an old generation after an expired lease is reclaimed', () => {
     const store = openFixture();
     seedPersonas(store);
