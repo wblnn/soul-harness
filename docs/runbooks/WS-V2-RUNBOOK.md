@@ -326,7 +326,7 @@ Daemon shutdown 时：
 - v1 仍是 status-only Snapshot/Pull，不识别 v2 消息。
 - v1 管理路由行为不变。
 
-v1 的支持期限与退场节奏仍待 Owner；当前只保证共存和回归，不定义下线日期。
+v1 保留；退场待生产 v2 客户端与迁移完成。当前只保证共存和回归，不定义下线日期，也不把 v1 标为 deprecated。
 
 ---
 
