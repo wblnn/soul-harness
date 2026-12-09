@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createNotificationConsumerRouter,
   createNotificationDispatcher,
+  createNotificationManagementReads,
   createNotificationSubscriberLifecycle,
 } from '../src/index.js';
 
@@ -125,6 +126,18 @@ describe('subscriber lifecycle facade', () => {
       reason: 'manual_reenable',
     });
     expect(enabled.state.subscriber.state).toBe('active');
+  });
+
+  it('exposes the management reads facade without SQL in the caller', () => {
+    const store = fixture();
+    seed(store);
+    const lifecycle = createNotificationSubscriberLifecycle({ store, now: () => NOW });
+    lifecycle.register({ subscriberId: 'sub-a', personaIds: [PERSONA] });
+    const reads = createNotificationManagementReads({ store });
+    expect(reads.listSubscribers({ limit: 1 }).subscribers).toMatchObject([
+      { subscriberId: 'sub-a', state: 'active' },
+    ]);
+    expect(reads.listDlq({ subscriberId: 'sub-a' }).entries).toEqual([]);
   });
 
   it('records disconnect and exposes restart-grace rows', () => {

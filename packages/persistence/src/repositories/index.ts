@@ -12,6 +12,7 @@ import { createEventRepository } from './events.js';
 import type { EventNotificationOptions } from './event-status-notifications.js';
 export type { EventNotificationOptions } from './event-status-notifications.js';
 import { createNotificationRepository } from './notifications.js';
+import { createNotificationReadRepository } from './notification-reads.js';
 import { createRetentionRepository } from './retention.js';
 import { createDispositionRepository } from './dispositions.js';
 import { pageEventSnapshot, readEventSnapshot } from './event-snapshot.js';
@@ -30,6 +31,15 @@ export type {
 } from './checkpoint.js';
 
 export { createNotificationRepository } from './notifications.js';
+export { createNotificationReadRepository } from './notification-reads.js';
+export type {
+  DeadLetterEntry,
+  ListDlqInput,
+  ListDlqResult,
+  ListSubscribersInput,
+  ListSubscribersResult,
+  NotificationReadRepository,
+} from './notification-reads.js';
 export type {
   AcknowledgeNotificationInput,
   AcknowledgeNotificationResult,
@@ -150,6 +160,7 @@ export function createRepositories(
     events: createEventRepository(store, eventNotificationOptions),
     eventSnapshot: { read: readEventSnapshot, page: pageEventSnapshot },
     notifications: createNotificationRepository(store),
+    notificationReads: createNotificationReadRepository(store),
     retention: createRetentionRepository(store),
     dispositions: createDispositionRepository(store),
     tasks: createTaskRepository(store),

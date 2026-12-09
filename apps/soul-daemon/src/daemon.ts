@@ -1016,6 +1016,12 @@ export class SoulDaemon {
         api,
         token,
         readiness: () => this.#readiness(),
+        management: {
+          operations: notifications.operations,
+          lifecycle: notifications.lifecycle,
+          reads: notifications.reads,
+          now,
+        },
         v2: {
           api,
           now,
