@@ -258,6 +258,40 @@ describe('C6 projection membership coordinator', () => {
     expect(c6.getState(PERSONA_A)?.members).toEqual([EVENT_A1, EVENT_A3, EVENT_A2]);
   });
 
+  it('recalibrates only the requested Persona for a local Pull', () => {
+    const { service } = setup();
+    const snapshot = read(service);
+    const c6 = coordinator();
+    c6.initialize(snapshot);
+    const beforeB = c6.boundary(PERSONA_B);
+    const localId = 'snp_local_a';
+    const boundary = c6.recalibratePersona({
+      personaId: PERSONA_A,
+      snapshotId: localId,
+      h: 6,
+      members: [EVENT_A1],
+    });
+    expect(boundary).toMatchObject({
+      version: 0,
+      epoch: 7,
+      invalidationToken: localId,
+    });
+    expect(c6.getState(PERSONA_A)).toMatchObject({ h: 6, members: [EVENT_A1] });
+    expect(c6.boundary(PERSONA_B)).toStrictEqual(beforeB);
+
+    const aEnter = c6.onEvent({
+      personaId: PERSONA_A,
+      eventId: 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABN' as EventId,
+      status: 'accepted',
+      sequence: 7,
+    });
+    expect(aEnter).toMatchObject({
+      kind: 'enter',
+      c6: { version: 1, epoch: 7, invalidationToken: localId },
+    });
+    expect(c6.boundary(PERSONA_B)).toStrictEqual(beforeB);
+  });
+
   it('uses the injected sweep period and stops cleanly', () => {
     let handler: (() => void) | null = null;
     let cleared = false;

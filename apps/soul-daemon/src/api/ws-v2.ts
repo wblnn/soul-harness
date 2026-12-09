@@ -18,8 +18,10 @@ import {
   type ProjectionMembershipChange,
   type ProjectionNotification,
   type ProjectionRecoverySignal,
+  type C6ProjectionBoundary,
   type RuntimeMembershipMessage,
   type RuntimeSnapshot,
+  type RuntimeSnapshotPersona,
   type RuntimeSnapshotService,
   type RuntimeSnapshotSubscription,
 } from '@soul-harness/runtime';
@@ -45,7 +47,6 @@ const CLOSE = {
   serverBusy: 1013,
   slowClient: 1013,
   preLiveOverflow: 1013,
-  projectionReconnect: 1013,
   snapshotFailed: 1011,
   daemonStop: 1001,
 } as const;
@@ -90,6 +91,20 @@ interface PendingLive {
 interface ParsedAuth {
   readonly token: string;
   readonly personaIds?: readonly PersonaId[];
+}
+
+interface ParsedPull {
+  readonly snapshotId?: string;
+  readonly cursor?: string;
+  readonly personaIds?: readonly PersonaId[];
+}
+
+interface SnapshotStaging {
+  readonly snapshotId: string;
+  readonly snapshot: RuntimeSnapshot;
+  readonly personaIds: readonly PersonaId[];
+  readonly boundaries: ReadonlyMap<PersonaId, C6ProjectionBoundary>;
+  readonly cursors: Map<string, PersonaId>;
 }
 
 function bytesOf(data: unknown): Buffer {
@@ -166,6 +181,63 @@ function parseAuth(data: unknown): ParsedAuth {
   return { token: value['token'], personaIds: parsed };
 }
 
+function parsePull(data: unknown): ParsedPull {
+  let value: unknown;
+  try {
+    value = JSON.parse(textOf(data)) as unknown;
+  } catch (error) {
+    if (error instanceof WsV2ProtocolError) throw error;
+    throw new WsV2ProtocolError(CLOSE.invalidJson, 'invalid_json');
+  }
+  if (!isRecord(value) || value['type'] !== 'pull') {
+    throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+  }
+  const keys = Object.keys(value);
+  if (
+    keys.some(
+      (key) => key !== 'type' && key !== 'snapshotId' && key !== 'cursor' && key !== 'personaIds',
+    )
+  ) {
+    throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+  }
+  const snapshotId = value['snapshotId'];
+  const cursor = value['cursor'];
+  if (snapshotId !== undefined) {
+    if (typeof snapshotId !== 'string' || snapshotId.length === 0 || snapshotId.length > 128) {
+      throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+    }
+  }
+  if (cursor !== undefined) {
+    if (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > 512) {
+      throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+    }
+  }
+  if ((snapshotId === undefined) !== (cursor === undefined)) {
+    throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+  }
+  let personaIds: PersonaId[] | undefined;
+  if (value['personaIds'] !== undefined) {
+    const raw = value['personaIds'];
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+    }
+    const seen = new Set<string>();
+    personaIds = [];
+    for (const personaId of raw) {
+      if (!isPersonaId(personaId) || seen.has(personaId)) {
+        throw new WsV2ProtocolError(CLOSE.unknownMessage, 'unknown_message');
+      }
+      seen.add(personaId);
+      personaIds.push(personaId);
+    }
+  }
+  return {
+    ...(snapshotId === undefined ? {} : { snapshotId }),
+    ...(cursor === undefined ? {} : { cursor }),
+    ...(personaIds === undefined ? {} : { personaIds }),
+  };
+}
+
 function exceedsQueue(messageCount: number, queuedBytes: number, nextBytes: number): boolean {
   return messageCount >= MAX_QUEUE_MESSAGES || queuedBytes + nextBytes > MAX_QUEUE_BYTES;
 }
@@ -182,6 +254,9 @@ export class WsV2Connection {
   #live = false;
   #subscriberId: string | null = null;
   #personaIds: readonly PersonaId[] = [];
+  #epoch = 1;
+  #staging: SnapshotStaging | null = null;
+  #pulling = false;
   #authTimer: ReturnType<typeof setTimeout> | null = null;
   #disconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #coordinator: ReturnType<typeof createProjectionMembershipCoordinator> | null = null;
@@ -233,7 +308,12 @@ export class WsV2Connection {
       }
       return;
     }
-    this.#close(CLOSE.unknownMessage, 'unknown_message', true);
+    try {
+      this.#handlePull(parsePull(data));
+    } catch (error) {
+      if (error instanceof WsV2ProtocolError) this.#close(error.code, error.reason, true);
+      else this.#close(CLOSE.snapshotFailed, 'pull_failed', true);
+    }
   }
 
   #start(auth: ParsedAuth): void {
@@ -327,42 +407,8 @@ export class WsV2Connection {
         subscriberId,
       });
       this.#send({ type: 'snapshot', status: this.#services.api.getStatus() });
-      const personaCount = snapshot.personas.length;
-      for (const [personaIndex, persona] of snapshot.personas.entries()) {
-        const boundary = boundaries.get(persona.personaId);
-        if (boundary === undefined) throw new Error('missing c6 boundary');
-        let cursor: string | undefined;
-        for (;;) {
-          const page = this.#services.snapshotService.page(snapshot, {
-            personaId: persona.personaId,
-            ...(cursor === undefined ? {} : { cursor }),
-            pageSize: this.#services.config.snapshotLimits.pageSize,
-          });
-          this.#send({
-            type: 'event_snapshot',
-            snapshotId,
-            personaId: persona.personaId,
-            personaIndex,
-            personaCount,
-            watermark: persona.h,
-            c6: boundary,
-            scope: persona.scope,
-            events: page.rows,
-            page: { cursor: page.nextCursor, hasMore: page.hasMore },
-          });
-          if (!page.hasMore) break;
-          cursor = page.nextCursor ?? undefined;
-          if (cursor === undefined) throw new Error('missing page cursor');
-        }
-      }
-      this.#send({
-        type: 'snapshot_complete',
-        snapshotId,
-        personas: snapshot.personas.map((persona) => ({
-          personaId: persona.personaId,
-          watermark: persona.h,
-        })),
-      });
+      const staging = this.#makeStaging(snapshot, personaIds, boundaries);
+      this.#sendSnapshotPages(staging);
       this.#live = true;
       this.#flushPreLive();
       coordinator.start(() => {
@@ -384,6 +430,260 @@ export class WsV2Connection {
     return this.#services.api
       .listPersonas({ limit: 1_000_000 })
       .map((persona) => persona.id as PersonaId);
+  }
+
+  #nextSnapshotId(): string {
+    return `snp_${Math.random().toString(36).slice(2, 12)}${Math.random()
+      .toString(36)
+      .slice(2, 12)}`;
+  }
+
+  #currentSubscriptions(personaIds: readonly PersonaId[]): RuntimeSnapshotSubscription[] {
+    const subscriberId = this.#subscriberId;
+    if (subscriberId === null) throw new Error('not_registered');
+    const state = this.#services.lifecycle.get(subscriberId);
+    if (state === null) throw new Error('not_registered');
+    const byPersona = new Map(
+      state.cursors.map((cursor) => [cursor.personaId, cursor.cursorSequence]),
+    );
+    return personaIds.map((personaId) => {
+      const s = byPersona.get(personaId);
+      if (s === undefined) throw new Error('subscription_incomplete');
+      return { personaId, s };
+    });
+  }
+
+  #makeStaging(
+    snapshot: RuntimeSnapshot,
+    personaIds: readonly PersonaId[],
+    boundaries: ReadonlyMap<PersonaId, C6ProjectionBoundary>,
+  ): SnapshotStaging {
+    const staging: SnapshotStaging = {
+      snapshotId: snapshot.snapshotId,
+      snapshot,
+      personaIds,
+      boundaries,
+      cursors: new Map(),
+    };
+    this.#staging = staging;
+    return staging;
+  }
+
+  #pageMessage(
+    staging: SnapshotStaging,
+    persona: RuntimeSnapshotPersona,
+    cursor?: string,
+  ): Record<string, unknown> {
+    const boundary = staging.boundaries.get(persona.personaId);
+    if (boundary === undefined) throw new Error('missing_c6');
+    const page = this.#services.snapshotService.page(staging.snapshot, {
+      personaId: persona.personaId,
+      ...(cursor === undefined ? {} : { cursor }),
+      pageSize: this.#services.config.snapshotLimits.pageSize,
+    });
+    if (page.nextCursor !== null) staging.cursors.set(page.nextCursor, persona.personaId);
+    return {
+      type: 'event_snapshot',
+      snapshotId: staging.snapshotId,
+      personaId: persona.personaId,
+      personaIndex: staging.personaIds.indexOf(persona.personaId),
+      personaCount: staging.personaIds.length,
+      watermark: persona.h,
+      c6: boundary,
+      scope: persona.scope,
+      events: page.rows,
+      page: { cursor: page.nextCursor, hasMore: page.hasMore },
+    };
+  }
+
+  #sendSnapshotPages(staging: SnapshotStaging): void {
+    for (const persona of staging.snapshot.personas) {
+      let cursor: string | undefined;
+      for (;;) {
+        const message = this.#pageMessage(staging, persona, cursor);
+        this.#send(message);
+        const page = message['page'] as {
+          readonly hasMore: boolean;
+          readonly cursor: string | null;
+        };
+        if (!page.hasMore) break;
+        cursor = page.cursor ?? undefined;
+        if (cursor === undefined) throw new Error('missing_page_cursor');
+      }
+    }
+    this.#send({
+      type: 'snapshot_complete',
+      snapshotId: staging.snapshotId,
+      personas: staging.personaIds.map((personaId) => ({
+        personaId,
+        watermark:
+          staging.snapshot.personas.find((persona) => persona.personaId === personaId)?.h ?? 0,
+      })),
+    });
+  }
+
+  #sendError(
+    code: 'stale_snapshot' | 'snapshot_too_large' | 'notification_unavailable',
+    snapshotId?: string,
+  ): void {
+    if (this.#closed) return;
+    this.#send({
+      type: 'error',
+      code,
+      ...(snapshotId === undefined ? {} : { snapshotId }),
+    });
+  }
+
+  #handlePull(pull: ParsedPull): void {
+    if (this.#pulling) return;
+    this.#pulling = true;
+    try {
+      if (pull.snapshotId !== undefined && pull.cursor !== undefined) {
+        this.#continuePull(pull.snapshotId, pull.cursor);
+        return;
+      }
+      if (pull.personaIds !== undefined) {
+        this.#localPull(pull.personaIds);
+        return;
+      }
+      this.#fullPull();
+    } catch (error) {
+      this.#services.logger.warn('ws_v2_pull_failed', {
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+      this.#sendError('notification_unavailable');
+    } finally {
+      this.#pulling = false;
+    }
+  }
+
+  #continuePull(snapshotId: string, cursor: string): void {
+    const staging = this.#staging;
+    if (staging === null || staging.snapshotId !== snapshotId) {
+      this.#sendError('stale_snapshot', snapshotId);
+      return;
+    }
+    const personaId = staging.cursors.get(cursor);
+    if (personaId === undefined) {
+      this.#sendError('stale_snapshot', snapshotId);
+      return;
+    }
+    const persona = staging.snapshot.personas.find((item) => item.personaId === personaId);
+    if (persona === undefined) {
+      this.#sendError('stale_snapshot', snapshotId);
+      return;
+    }
+    this.#send(this.#pageMessage(staging, persona, cursor));
+  }
+
+  #fullPull(): void {
+    const projection = this.#projection;
+    const coordinator = this.#coordinator;
+    if (projection === null || coordinator === null || this.#subscriberId === null) {
+      this.#sendError('notification_unavailable');
+      return;
+    }
+    const personaIds = this.#personaIds;
+    for (const personaId of personaIds) {
+      projection.invalidate({ personaId, c6: coordinator.boundary(personaId) });
+    }
+    const subscriptions = this.#currentSubscriptions(personaIds);
+    const snapshotId = this.#nextSnapshotId();
+    let snapshot: RuntimeSnapshot;
+    try {
+      snapshot = this.#services.snapshotService.read({
+        snapshotId,
+        personaIds,
+        subscriptions,
+        snapshotLimits: this.#services.config.snapshotLimits,
+        now: this.#services.now(),
+      });
+    } catch (error) {
+      this.#sendError(
+        error instanceof Error && error.name === 'PersistenceError'
+          ? 'snapshot_too_large'
+          : 'snapshot_too_large',
+        snapshotId,
+      );
+      return;
+    }
+    coordinator.stop();
+    const next = createProjectionMembershipCoordinator({
+      epoch: this.#epoch + 1,
+      snapshotId,
+      membershipSweepMs: this.#services.config.membershipSweepMs,
+    });
+    const boundaries = next.initialize(snapshot);
+    for (const persona of snapshot.personas) {
+      const boundary = boundaries.get(persona.personaId);
+      if (boundary === undefined) throw new Error('missing_c6');
+      const result = projection.calibrate({
+        personaId: persona.personaId,
+        h: persona.h,
+        c6: boundary,
+        members: persona.members,
+      });
+      if (result.status === 'rejected') throw new Error('calibration_rejected');
+    }
+    this.#epoch += 1;
+    this.#coordinator = next;
+    const staging = this.#makeStaging(snapshot, personaIds, boundaries);
+    this.#send({ type: 'snapshot', status: this.#services.api.getStatus() });
+    this.#sendSnapshotPages(staging);
+    next.start(() => {
+      void this.#sweep();
+    });
+  }
+
+  #localPull(personaIds: readonly PersonaId[]): void {
+    const projection = this.#projection;
+    const coordinator = this.#coordinator;
+    if (projection === null || coordinator === null || this.#subscriberId === null) {
+      this.#sendError('notification_unavailable');
+      return;
+    }
+    if (personaIds.some((personaId) => !this.#personaIds.includes(personaId))) {
+      this.#sendError('stale_snapshot');
+      return;
+    }
+    for (const personaId of personaIds) {
+      projection.invalidate({ personaId, c6: coordinator.boundary(personaId) });
+    }
+    const subscriptions = this.#currentSubscriptions(personaIds);
+    const snapshotId = this.#nextSnapshotId();
+    let snapshot: RuntimeSnapshot;
+    try {
+      snapshot = this.#services.snapshotService.read({
+        snapshotId,
+        personaIds,
+        subscriptions,
+        snapshotLimits: this.#services.config.snapshotLimits,
+        now: this.#services.now(),
+      });
+    } catch {
+      this.#sendError('snapshot_too_large', snapshotId);
+      return;
+    }
+    const boundaries = new Map<PersonaId, C6ProjectionBoundary>();
+    for (const persona of snapshot.personas) {
+      const boundary = coordinator.recalibratePersona({
+        personaId: persona.personaId,
+        snapshotId,
+        h: persona.h,
+        members: persona.members,
+      });
+      boundaries.set(persona.personaId, boundary);
+      const result = projection.calibrate({
+        personaId: persona.personaId,
+        h: persona.h,
+        c6: boundary,
+        members: persona.members,
+      });
+      if (result.status === 'rejected') throw new Error('calibration_rejected');
+    }
+    const staging = this.#makeStaging(snapshot, personaIds, boundaries);
+    this.#send({ type: 'snapshot', status: this.#services.api.getStatus() });
+    this.#sendSnapshotPages(staging);
   }
 
   #onClaim(projection: ProjectionConsumer, claim: NotificationClaim): void {
@@ -473,29 +773,29 @@ export class WsV2Connection {
       return;
     }
     if (result.status === 'recalibrate_required') {
-      this.#invalidate(message.personaId, 'membership_inconsistent', message.c6);
-      this.#close(CLOSE.projectionReconnect, 'projection_recalibrate_reconnect', true);
+      this.#pauseForLocalPull(message.personaId, 'membership_inconsistent');
     }
   }
 
-  // Interim: a single-Persona gap/overflow closes the whole connection so the
-  // client can reconnect and re-snapshot. 1013 is deliberate here (reconnect
-  // recovery), not the slow-client queue overflow reason. E4c replaces this
-  // with pause-Persona plus local Pull.
+  /**
+   * E5 replaces the former close-connection interim. A single Persona pauses,
+   * receives an invalidation, and is recovered by a local Pull; other Personas
+   * and the connection continue.
+   */
   #onRecoveryRequired(signal: ProjectionRecoverySignal): void {
     if (this.#closed) return;
+    this.#pauseForLocalPull(signal.personaId, signal.reason === 'gap' ? 'gap' : 'overflow');
+  }
+
+  #pauseForLocalPull(
+    personaId: PersonaId,
+    reason: 'gap' | 'overflow' | 'membership_inconsistent',
+  ): void {
     const coordinator = this.#coordinator;
     if (coordinator === null) return;
-    this.#invalidate(
-      signal.personaId,
-      signal.reason === 'gap' ? 'gap' : 'overflow',
-      coordinator.boundary(signal.personaId),
-    );
-    this.#close(
-      CLOSE.projectionReconnect,
-      signal.reason === 'gap' ? 'projection_gap_reconnect' : 'projection_overflow_reconnect',
-      true,
-    );
+    const c6 = coordinator.boundary(personaId);
+    this.#projection?.invalidate({ personaId, c6 });
+    this.#invalidate(personaId, reason, c6);
   }
 
   #invalidate(
