@@ -33,6 +33,10 @@ import { registerPersonaWriteRoutes } from './routes/personas-write.js';
 import { registerSessionReadRoutes } from './routes/sessions-read.js';
 import { registerStatusRoute } from './routes/status.js';
 import { registerTaskReadRoutes } from './routes/tasks-read.js';
+import {
+  registerNotificationManagementRoutes,
+  type NotificationManagementServices,
+} from './routes/notification-management.js';
 
 export type LocalApiState = 'assembled' | 'running' | 'draining' | 'stopped' | 'failed';
 
@@ -56,6 +60,8 @@ export interface LocalApiServerOptions {
   readonly clock?: () => number;
   /** E4b v2 connection services; omitted in v1-only tests. */
   readonly v2?: WsV2Services;
+  /** E6 management routes; omitted in v1-only tests. */
+  readonly management?: NotificationManagementServices;
 }
 
 interface ServerRuntime {
@@ -139,6 +145,9 @@ function createApp(options: LocalApiServerOptions, getState: () => LocalApiState
   app.after(() => {
     hub.register(app);
   });
+  if (options.management !== undefined) {
+    registerNotificationManagementRoutes(app, options.management);
+  }
 
   app.addHook('onRequest', async (request, reply) => {
     // Upgrade validation and reservation happen in the websocket transport's

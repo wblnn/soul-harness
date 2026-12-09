@@ -34,6 +34,7 @@ export interface DisableSubscriberLifecycleInput {
   readonly reason: string;
   readonly graceMs?: number;
   readonly closeCode?: string;
+  readonly operationId?: string;
   /** Optional clock override; defaults to the facade clock. */
   readonly disabledAt?: number;
 }
@@ -42,6 +43,7 @@ export interface EnableSubscriberLifecycleInput {
   readonly subscriberId: string;
   readonly actor: string;
   readonly reason: string;
+  readonly operationId?: string;
   /** Optional clock override; defaults to the facade clock. */
   readonly enabledAt?: number;
 }
@@ -151,6 +153,15 @@ export function createNotificationSubscriberLifecycle(
         invalid('closeCode', 'must be a non-empty trimmed string of at most 128 characters');
       }
       assertOptionalSafeInt(input.disabledAt, 'disabledAt');
+      if (
+        input.operationId !== undefined &&
+        (typeof input.operationId !== 'string' ||
+          input.operationId.length < 1 ||
+          input.operationId.length > 128 ||
+          input.operationId.trim() !== input.operationId)
+      ) {
+        invalid('operationId', 'must be a non-empty trimmed string of at most 128 characters');
+      }
       return repositories.retention.disableSubscriber({
         subscriberId: input.subscriberId,
         disabledAt: input.disabledAt ?? now(),
@@ -158,6 +169,7 @@ export function createNotificationSubscriberLifecycle(
         reason: input.reason,
         ...(input.graceMs === undefined ? {} : { graceMs: input.graceMs }),
         ...(input.closeCode === undefined ? {} : { closeCode: input.closeCode }),
+        ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
       });
     },
 
@@ -167,11 +179,21 @@ export function createNotificationSubscriberLifecycle(
       assertActor(input.actor);
       assertReason(input.reason);
       assertOptionalSafeInt(input.enabledAt, 'enabledAt');
+      if (
+        input.operationId !== undefined &&
+        (typeof input.operationId !== 'string' ||
+          input.operationId.length < 1 ||
+          input.operationId.length > 128 ||
+          input.operationId.trim() !== input.operationId)
+      ) {
+        invalid('operationId', 'must be a non-empty trimmed string of at most 128 characters');
+      }
       return repositories.retention.enableSubscriber({
         subscriberId: input.subscriberId,
         enabledAt: input.enabledAt ?? now(),
         actor: input.actor,
         reason: input.reason,
+        ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
       });
     },
 

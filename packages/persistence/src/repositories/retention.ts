@@ -62,6 +62,7 @@ export interface DisableSubscriberInput {
   readonly graceMs?: number;
   /** Transport close code/reason summary; only automatic disconnect disables carry it. */
   readonly closeCode?: string;
+  readonly operationId?: string;
 }
 
 export interface EnableSubscriberInput {
@@ -69,6 +70,7 @@ export interface EnableSubscriberInput {
   readonly enabledAt: number;
   readonly actor: string;
   readonly reason: string;
+  readonly operationId?: string;
 }
 
 export interface RecordSubscriberDisconnectInput {
@@ -132,6 +134,15 @@ function assertReason(value: unknown): asserts value is string {
   }
 }
 
+function assertOptionalOperationId(value: unknown): asserts value is string | undefined {
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || value.length < 1 || value.length > 128 || value.trim() !== value)
+  ) {
+    invalid('operationId', 'must be a non-empty trimmed string of at most 128 characters');
+  }
+}
+
 function assertOptionalGrace(value: unknown): asserts value is number | undefined {
   if (value !== undefined) assertSafeInt(value, 'graceMs', 0);
 }
@@ -155,12 +166,13 @@ function insertSubscriberAudit(
     readonly happenedAt: number;
     readonly graceMs?: number;
     readonly closeCode?: string;
+    readonly operationId?: string;
   },
 ): void {
   tx.prepare(
     `INSERT INTO event_notification_subscriber_audits
-       (subscriber_id, persona_id, action, actor, reason, happened_at, grace_ms, close_code)
-     VALUES (?, NULL, ?, ?, ?, ?, ?, ?)`,
+       (subscriber_id, persona_id, action, actor, reason, happened_at, grace_ms, close_code, operation_id)
+     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.subscriberId,
     input.action,
@@ -169,6 +181,7 @@ function insertSubscriberAudit(
     input.happenedAt,
     input.graceMs ?? null,
     input.closeCode ?? null,
+    input.operationId ?? null,
   );
 }
 
@@ -561,6 +574,7 @@ export function createRetentionRepository(store: Store) {
       assertReason(input?.reason);
       assertOptionalGrace(input?.graceMs);
       assertOptionalCloseCode(input?.closeCode);
+      assertOptionalOperationId(input?.operationId);
       return withWrite(store, (tx) => {
         const subscriber = selectState(tx, input.subscriberId);
         if (subscriber === null) {
@@ -584,6 +598,7 @@ export function createRetentionRepository(store: Store) {
           happenedAt: input.disabledAt,
           ...(input.graceMs === undefined ? {} : { graceMs: input.graceMs }),
           ...(input.closeCode === undefined ? {} : { closeCode: input.closeCode }),
+          ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
         });
         const state = selectState(tx, input.subscriberId);
         if (state === null) {
@@ -632,6 +647,7 @@ export function createRetentionRepository(store: Store) {
       assertSafeInt(input?.enabledAt, 'enabledAt', 0);
       assertActor(input?.actor);
       assertReason(input?.reason);
+      assertOptionalOperationId(input?.operationId);
       return withWrite(store, (tx) => {
         const subscriber = selectState(tx, input.subscriberId);
         if (subscriber === null) {
@@ -652,6 +668,7 @@ export function createRetentionRepository(store: Store) {
           actor: input.actor,
           reason: input.reason,
           happenedAt: input.enabledAt,
+          ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
         });
 
         const gaps: NotificationCursorRow[] = [];

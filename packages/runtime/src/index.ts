@@ -150,6 +150,16 @@ export { createNotificationConsumerRouter } from './notifications/consumer-route
 export type { NotificationConsumerRouter } from './notifications/consumer-router.js';
 
 export { createNotificationOperations } from './notifications/operations.js';
+export { createNotificationManagementReads } from './notifications/management-reads.js';
+export type {
+  NotificationManagementReads,
+  NotificationManagementReadsOptions,
+  DeadLetterEntry,
+  ListDlqInput,
+  ListDlqResult,
+  ListSubscribersInput,
+  ListSubscribersResult,
+} from './notifications/management-reads.js';
 export type { NotificationOperations } from './notifications/operations.js';
 
 export { createRetentionCoordinator } from './notifications/retention.js';

@@ -15,6 +15,7 @@
 import type { Store } from '@soul-harness/persistence';
 import {
   createNotificationConsumerRouter,
+  createNotificationManagementReads,
   createNotificationDispatcher,
   createNotificationOperations,
   createNotificationSubscriberLifecycle,
@@ -27,6 +28,7 @@ import {
   recoverRuntime,
   type NotificationConsumer,
   type NotificationConsumerRouter,
+  type NotificationManagementReads,
   type NotificationDispatcher,
   type NotificationOperations,
   type NotificationSubscriberLifecycle,
@@ -185,6 +187,7 @@ export interface DaemonNotificationComponents {
   readonly lifecycle: NotificationSubscriberLifecycle;
   readonly snapshotService: RuntimeSnapshotService;
   readonly v2Config: WsV2Config;
+  readonly reads: NotificationManagementReads;
 }
 
 /** Owner defaults from P2-WSV2-PLAN §10.1. Configurable; not schema. */
@@ -242,6 +245,7 @@ export function createDaemonNotifications(input: {
     }),
     router,
     lifecycle,
+    reads: createNotificationManagementReads({ store: input.store }),
     snapshotService: createRuntimeSnapshotService({ store: input.store }),
     v2Config: Object.freeze({
       snapshotLimits: DEFAULT_V2_SNAPSHOT_LIMITS,

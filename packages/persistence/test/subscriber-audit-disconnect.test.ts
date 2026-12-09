@@ -45,7 +45,7 @@ function auditRows(store: Store) {
   return allRows<Record<string, unknown>>(
     databaseOf(store).prepare(
       `SELECT subscriber_id, persona_id, action, actor, reason, happened_at,
-              grace_ms, close_code
+              grace_ms, close_code, operation_id
          FROM event_notification_subscriber_audits
         ORDER BY id`,
     ),
@@ -78,7 +78,31 @@ describe('subscriber disable/enable audit', () => {
         happened_at: NOW,
         grace_ms: 30_000,
         close_code: '1001',
+        operation_id: null,
       },
+    ]);
+  });
+
+  it('records operationId on disable and enable when supplied', () => {
+    const store = setup();
+    const repos = createRepositories(store);
+    repos.retention.disableSubscriber({
+      subscriberId: SUB,
+      disabledAt: NOW,
+      actor: 'operator',
+      reason: 'maintenance',
+      operationId: 'op-disable-1',
+    });
+    repos.retention.enableSubscriber({
+      subscriberId: SUB,
+      enabledAt: NOW + 1,
+      actor: 'operator',
+      reason: 'maintenance_done',
+      operationId: 'op-enable-1',
+    });
+    expect(auditRows(store)).toMatchObject([
+      { action: 'disable', operation_id: 'op-disable-1' },
+      { action: 'enable', operation_id: 'op-enable-1' },
     ]);
   });
 
