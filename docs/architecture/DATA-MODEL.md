@@ -770,13 +770,13 @@ Read Snapshot（事务外，含 version/epoch）
     → 冲突合并或要求重算
     → 短事务 Commit（单写入者；权威 Event 状态 + 同一可靠性边界内的内部 Event 状态通知记录；ADR-002 / CA-OPEN-01 P2 E1 已实现）
     → 派生索引刷新（FTS / 向量，目标）
-    → 事务提交后内部通知分发（CA-OPEN-01 P2 E2 已实现；Dispatcher 无生产订阅者时 idle）
-    → WebSocket v2 消费者将已提交通知映射为 Push（目标；内部 projection 边界 E5 已实现，外部 v2 协议/Push/真实 consumer 未实现）
+    → 事务提交后内部通知分发（CA-OPEN-01 P2 E2 已实现；无订阅者时 idle）
+    → WebSocket v2 服务端消费者将已提交通知映射为 Push（E1–E7 已实现，各批独立审查 PASS；Owner 整批验收待签署）
 ```
 
 **通知与外部投影边界：** 权威 Event 状态事务提交与同一可靠性边界内的内部通知记录构成一个提交边界；只有提交成功后才允许分发。外部 WebSocket v2 只是内部通知的消费者之一，不得把连接、客户端或网络背压反向塞入 Persistence 写事务。外部 Push 是连接期间 best effort，不能与内部通知的 at-least-once 混同。其他消费者可以独立订阅同一内部通知，不依赖 WebSocket。
 
-当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。当前仍**没有** Event Snapshot 查询、WS v2 外部协议、外部 Push、真实 external consumer 或管理 HTTP API；这些是已批准目标，不是已交付能力。
+当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 服务端（E1–E7：v2 协商、Event Snapshot、外部 Push、真实 external consumer、管理 HTTP API 与按连接订阅注册）已实现，各批独立审查 PASS；Owner 整批验收签署与 CA-OPEN-15 关闭待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。
 
 写事务尽量短；不得在事务内调用模型、网络或文件 IO。
 高频激活**不写盘**：活跃子图在内存迭代，批量快照。

@@ -17,7 +17,7 @@ Monorepo 根工程化已完成（SH-005）。
 
 **SH-009 本地管理 API 已落地：** E1–E4、E5.P0、E5A 已分别完成并通过独立复审；E5B 文档同步已提交，等待独立复审。**SH-009 整批尚未正式验收。** Daemon 当前在 `RUNNING` 时已装配 Persona Recovery、Runtime Recovery、Ingress、Scheduler、本地 HTTP/WebSocket/Health 与 Token 保护。Scheduler Handler Map 仍为空，`taskDispatch=unavailable_no_handlers`，不会派发真实任务。
 
-**P2 内部通知基础设施已实现并通过独立审查；Owner 整批验收已签署（2026-12-05，PASS；保留项见验收记录 §5）。** CA-OPEN-01 P2 的 E1–E6b（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已合并于 PR #33–#39；**Owner 整批验收已签署（2026-12-05，PASS）**；保留项见验收记录 §5。WS v2 外部协议、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与生产订阅注册仍未实现。内部通知的独立审查 PASS 不等于 P2 整批完成，也不等于 SH-008E / SH-009 已验收。
+**P2 内部通知基础设施已实现并通过独立审查；Owner 整批验收已签署（2026-12-05，PASS；保留项见验收记录 §5）。** CA-OPEN-01 P2 的 E1–E6b（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已合并于 PR #33–#39；**Owner 整批验收已签署（2026-12-05，PASS）**；保留项见验收记录 §5。WS v2 **服务端**（E1–E7，PR #42–#54）已实现，各批独立审查 PASS；Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现。但 **Owner 整批验收签署与 CA-OPEN-15 关闭延后**，等待真实客户端端到端；**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。内部通知与 WS v2 服务端的独立审查 PASS 不等于 P2 整阶段完成，也不等于 SH-008E / SH-009 已验收。验收草案见 [`docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md`](docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md)。
 
 **P1 Runtime 仍不具备认知循环。** 没有主观记忆生成、思维循环、扫描 A/B、检查点装载/写出或真实任务 Handler；本地 API 只是管理与状态查询，不是外部 Stimulus transport。**不得把 SH-008E 的等待最终签署写成“已验收”，也不得把 SH-009 的单批复审写成整批验收。**
 
@@ -25,7 +25,7 @@ Monorepo 根工程化已完成（SH-005）。
 |---|---|---|
 | P0 | 主计划、ADR、信任边界、数据模型、生命周期、模块边界、身份协议、协作规范 | 文档主体已完成（SH-001 → SH-003.2）；**`packages/contracts` 已实现（SH-004）** |
 | P1 | Monorepo 骨架、Daemon 生命周期、Persistence、最小 API | **Monorepo（SH-005）**、**Persistence（SH-006A–D）**、**Daemon 生命周期（SH-007A）**、**SH-008D 整批验收** 已完成。SH-008E 的 E1–E5、AUDIT-001、E6 已实施/合并，整批等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已通过独立复审，E5B 文档同步已提交，等待独立复审，整批未验收。Daemon 已装配 Persona / Runtime Recovery、Ingress、Scheduler 与本地 HTTP/WS/Health；Scheduler Handler Map 为空，P1 认知循环未运行 |
-| P2 | 内部 Event 状态通知基础设施（E1–E6b）；事件接入 / Adapter SDK | 通知基础设施**已实现并通过独立审查**（PR #33–#39）；Owner 整批验收已签署（2026-12-05，PASS；保留项见验收记录 §5）。WS v2 外部协议、Event Snapshot、外部 Push、真实 consumer、管理 HTTP API、生产注册，以及事件接入 / Adapter SDK **未实现** |
+| P2 | 内部 Event 状态通知基础设施（E1–E6b）；WS v2 服务端（E1–E7）；事件接入 / Adapter SDK | 通知基础设施**已实现并通过独立审查**（PR #33–#39）；Owner 整批验收已签署（2026-12-05，PASS）。WS v2 服务端 **E1–E7 已实现，各批独立审查 PASS**；Owner 整批验收签署与 CA-OPEN-15 关闭待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。事件接入 / Adapter SDK（SH-010）、Studio（SH-011）、集成验收（SH-012）**未做**，P2 整阶段未完成 |
 | P3+ | 记忆网络、激活、自主认知、遗忘、睡眠梦境、外部适配 | 未开始 |
 
 目录和文档存在**不代表**功能完成。任何"已实现"必须以测试与验收记录为凭。
@@ -78,7 +78,7 @@ Monorepo 根工程化已完成（SH-005）。
 | [packages/contracts](packages/contracts/README.md) | 协议类型、10 份已注册 JSON Schema、枚举与标识符格式；双层信封（适配器输入层 / Ingress 归一化层）、零运行时依赖、无 IO、不生成 ID | **已实现（协议层，SH-004）**，含测试与正反 fixtures |
 | [packages/persistence](packages/persistence/README.md) | SQLite（WAL、单写入者）、Migration、事务协调器、六表 Repository、字段映射、Runtime checkpoint envelope 存取；其后另有 SH-008P 的分页与条件写原语、SH-008C 所用的会话复用与 P1 信封提交，以及 SH-008D D1 任务状态机 | **SH-006A–D 已完成**。后续提交不另计为 SH-006 验收。不重建 Runtime；无显式 `PRAGMA wal_checkpoint` |
 | [packages/runtime](packages/runtime/README.md) | 六类核心 ID 与辅助 ID（`tsk` / `cnf`）分配；进程内 Persona 生命周期；进程内 P1 Ingress；P1 `recoverRuntime`；进程内 Scheduler。无裸 SQL | **SH-008D 已完成并通过独立复审与整批验收。** 无扫描 A/B、无检查点编排。SH-008E 已把 Persona Recovery / Runtime Recovery / Ingress / Scheduler 装配到 Daemon；Scheduler Handler Map 仍为空 |
-| [apps/soul-daemon](apps/soul-daemon/README.md) | 配置、结构化日志、数据目录、单实例锁、SQLite/Migration、Persona/Runtime Recovery、Ingress、空 Handler Scheduler、本地 HTTP/WebSocket/Health、Token 文件、Persona 管理与状态查询 | **SH-007A 生命周期完成；SH-008E 装配已实施/合并，整批等待最终独立验收签署；SH-009 E1–E4、E5.P0、E5A 已通过独立复审，整批未验收。** Scheduler 不派发任务；API 不是 Stimulus transport；无认知循环 |
+| [apps/soul-daemon](apps/soul-daemon/README.md) | 配置、结构化日志、数据目录、单实例锁、SQLite/Migration、Persona/Runtime Recovery、Ingress、空 Handler Scheduler、本地 HTTP/WebSocket/Health、Token 文件、Persona 管理、通知 Dispatcher/Retention/Operations/Projection、WS v2 服务端与管理 API | **SH-007A 生命周期完成；SH-008E 装配已实施/合并，整批等待最终独立验收签署；SH-009 E1–E4、E5.P0、E5A 已通过独立复审，整批未验收。WS v2 服务端 E1–E7 已实现，各批独立审查 PASS；Owner 整批验收待签署。** Scheduler 不派发任务；API 不是 Stimulus transport；无认知循环 |
 
 ## 旧系统
 
