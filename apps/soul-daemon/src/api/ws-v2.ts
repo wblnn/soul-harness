@@ -9,7 +9,11 @@
 import type { WebSocket as WsSocket } from '@fastify/websocket';
 import type { EventStatus, PersonaId, StatusReason } from '@soul-harness/contracts';
 import { isPersonaId } from '@soul-harness/contracts';
-import type { EventSnapshotLimits, NotificationClaim } from '@soul-harness/persistence';
+import {
+  isPersistenceError,
+  type EventSnapshotLimits,
+  type NotificationClaim,
+} from '@soul-harness/persistence';
 import {
   createProjectionConsumer,
   createProjectionMembershipCoordinator,
@@ -522,6 +526,12 @@ export class WsV2Connection {
     });
   }
 
+  #pullReadErrorCode(error: unknown): 'snapshot_too_large' | 'notification_unavailable' {
+    return isPersistenceError(error) && error.code === 'snapshot_too_large'
+      ? 'snapshot_too_large'
+      : 'notification_unavailable';
+  }
+
   #sendError(
     code: 'stale_snapshot' | 'snapshot_too_large' | 'notification_unavailable',
     snapshotId?: string,
@@ -599,12 +609,7 @@ export class WsV2Connection {
         now: this.#services.now(),
       });
     } catch (error) {
-      this.#sendError(
-        error instanceof Error && error.name === 'PersistenceError'
-          ? 'snapshot_too_large'
-          : 'snapshot_too_large',
-        snapshotId,
-      );
+      this.#sendError(this.#pullReadErrorCode(error), snapshotId);
       return;
     }
     coordinator.stop();
@@ -660,8 +665,8 @@ export class WsV2Connection {
         snapshotLimits: this.#services.config.snapshotLimits,
         now: this.#services.now(),
       });
-    } catch {
-      this.#sendError('snapshot_too_large', snapshotId);
+    } catch (error) {
+      this.#sendError(this.#pullReadErrorCode(error), snapshotId);
       return;
     }
     const boundaries = new Map<PersonaId, C6ProjectionBoundary>();

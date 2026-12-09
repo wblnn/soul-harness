@@ -10,7 +10,13 @@ import type {
   StatusReason,
 } from '@soul-harness/contracts';
 import type { NotificationClaim } from '@soul-harness/persistence';
-import { createRepositories, migrate, openStore, type Store } from '@soul-harness/persistence';
+import {
+  PersistenceError,
+  createRepositories,
+  migrate,
+  openStore,
+  type Store,
+} from '@soul-harness/persistence';
 import {
   createNotificationConsumerRouter,
   createNotificationDispatcher,
@@ -600,6 +606,34 @@ describe('soul.ws.v2', () => {
       personaId: PERSONA_B,
       eventId: EVENT_B2,
       sequence: 1,
+    });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('maps capacity and non-capacity Pull read errors separately', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store);
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    await authenticate(socket, messages);
+    const mutable = services.snapshotService as unknown as { read: () => never };
+
+    mutable.read = () => {
+      throw new Error('db_error');
+    };
+    socket.send(JSON.stringify({ type: 'pull' }));
+    expect(await messages.next()).toMatchObject({
+      type: 'error',
+      code: 'notification_unavailable',
+    });
+
+    mutable.read = () => {
+      throw new PersistenceError('snapshot_too_large', 'snapshot too large');
+    };
+    socket.send(JSON.stringify({ type: 'pull' }));
+    expect(await messages.next()).toMatchObject({
+      type: 'error',
+      code: 'snapshot_too_large',
     });
     expect(socket.readyState).toBe(WebSocket.OPEN);
   });
