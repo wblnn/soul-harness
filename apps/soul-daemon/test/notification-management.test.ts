@@ -4,11 +4,18 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import type { AdapterId, EventId, PersonaId, SourceId } from '@soul-harness/contracts';
-import { createRepositories, migrate, openStore, type Store } from '@soul-harness/persistence';
+import {
+  PersistenceError,
+  createRepositories,
+  migrate,
+  openStore,
+  type Store,
+} from '@soul-harness/persistence';
 import {
   createNotificationManagementReads,
   createNotificationOperations,
   createNotificationSubscriberLifecycle,
+  type NotificationOperations,
 } from '@soul-harness/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -87,14 +94,17 @@ function apiFacade(): DaemonApi {
   };
 }
 
-async function makeServer(store: Store): Promise<LocalApiServer> {
+async function makeServer(
+  store: Store,
+  operations: NotificationOperations = createNotificationOperations(store),
+): Promise<LocalApiServer> {
   const server = createLocalApiServer({
     api: apiFacade(),
     token: verifier,
     readiness: () => ({ ready: true, reason: null }),
     port: PORT,
     management: {
-      operations: createNotificationOperations(store),
+      operations,
       lifecycle: createNotificationSubscriberLifecycle({ store, now: () => NOW }),
       reads: createNotificationManagementReads({ store }),
       now: () => NOW,
@@ -313,5 +323,24 @@ describe('E6 notification management API', () => {
     });
     expect(result.status).toBe(400);
     expect(result.body).toMatchObject({ error: { code: 'invalid_request' } });
+  });
+
+  it('surfaces SQLITE_FULL as unavailable without a success or mutation', async () => {
+    const store = makeStore();
+    const actual = createNotificationOperations(store);
+    await makeServer(store, {
+      ...actual,
+      deleteSubscriber: () => {
+        throw new PersistenceError('sqlite_full', 'database is full');
+      },
+    });
+    const result = await call('DELETE', '/v1/notification-subscribers/sub-a', {
+      body: { actor: 'operator', reason: 'cleanup' },
+    });
+    expect(result.status).toBe(503);
+    expect(result.body).toMatchObject({ error: { code: 'unavailable' } });
+    expect(
+      createRepositories(store).notifications.getSubscriberState('sub-a')?.subscriber.state,
+    ).toBe('active');
   });
 });

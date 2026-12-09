@@ -45,8 +45,6 @@ import {
   type TaskScheduler,
 } from '@soul-harness/runtime';
 
-import type { EventSnapshotLimits } from '@soul-harness/persistence';
-
 import type { DaemonConfig } from './config.js';
 import type { WsV2Config } from './api/ws-v2.js';
 import type { Logger } from './logger.js';
@@ -190,22 +188,6 @@ export interface DaemonNotificationComponents {
   readonly reads: NotificationManagementReads;
 }
 
-/** Owner defaults from P2-WSV2-PLAN §10.1. Configurable; not schema. */
-export const DEFAULT_V2_SNAPSHOT_LIMITS: EventSnapshotLimits = Object.freeze({
-  terminalMaxAgeMs: 86_400_000,
-  terminalMaxItemsPerPersona: 100,
-  pageSize: 50,
-  maxItemsPerSnapshot: 5_000,
-  maxBytesPerSnapshot: 4 * 1024 * 1024,
-});
-
-export const DEFAULT_V2_DISCONNECT_GRACE_MS = 30_000;
-export const DEFAULT_V2_MEMBERSHIP_SWEEP_MS = 60_000;
-export const DEFAULT_V2_PENDING_PUSH = Object.freeze({
-  maxPendingPushMessages: 32,
-  maxPendingPushBytes: 524_288,
-});
-
 /**
  * E4b assembles the notification subsystem and the per-subscriber router used
  * by WS v2. Claims route through the router; an unregistered subscriber fails
@@ -248,11 +230,18 @@ export function createDaemonNotifications(input: {
     reads: createNotificationManagementReads({ store: input.store }),
     snapshotService: createRuntimeSnapshotService({ store: input.store }),
     v2Config: Object.freeze({
-      snapshotLimits: DEFAULT_V2_SNAPSHOT_LIMITS,
-      disconnectGraceMs: DEFAULT_V2_DISCONNECT_GRACE_MS,
-      membershipSweepMs: DEFAULT_V2_MEMBERSHIP_SWEEP_MS,
+      snapshotLimits: Object.freeze({
+        terminalMaxAgeMs: input.notifications.v2.terminalMaxAgeMs,
+        terminalMaxItemsPerPersona: input.notifications.v2.terminalMaxItemsPerPersona,
+        pageSize: input.notifications.v2.pageSize,
+        maxItemsPerSnapshot: input.notifications.v2.maxItemsPerSnapshot,
+        maxBytesPerSnapshot: input.notifications.v2.maxBytesPerSnapshot,
+      }),
+      disconnectGraceMs: input.notifications.v2.disconnectGraceMs,
+      membershipSweepMs: input.notifications.v2.membershipSweepMs,
       projection: input.notifications.projection,
-      ...DEFAULT_V2_PENDING_PUSH,
+      maxPendingPushMessages: input.notifications.v2.maxPendingPushMessages,
+      maxPendingPushBytes: input.notifications.v2.maxPendingPushBytes,
     }),
   };
 }

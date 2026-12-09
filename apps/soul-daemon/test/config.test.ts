@@ -314,6 +314,17 @@ describe('notification configuration', () => {
       },
       retention: { ttlMs: 604_800_000, maxRows: 500, pollIntervalMs: 60_000 },
       projection: { maxPendingPerPersona: 256, maxReorderPerPersona: 32 },
+      v2: {
+        terminalMaxAgeMs: 86_400_000,
+        terminalMaxItemsPerPersona: 100,
+        pageSize: 50,
+        maxItemsPerSnapshot: 5_000,
+        maxBytesPerSnapshot: 4_194_304,
+        maxPendingPushMessages: 32,
+        maxPendingPushBytes: 524_288,
+        disconnectGraceMs: 30_000,
+        membershipSweepMs: 60_000,
+      },
       capacityRows: 1_000_000,
       capacityWarnPercent: 70,
       capacityCriticalPercent: 85,
@@ -351,6 +362,17 @@ describe('notification configuration', () => {
       },
       retention: { ttlMs: 10_000, maxRows: 7, pollIntervalMs: 5_000 },
       projection: { maxPendingPerPersona: 4, maxReorderPerPersona: 2 },
+      v2: {
+        terminalMaxAgeMs: 86_400_000,
+        terminalMaxItemsPerPersona: 100,
+        pageSize: 50,
+        maxItemsPerSnapshot: 5_000,
+        maxBytesPerSnapshot: 4_194_304,
+        maxPendingPushMessages: 32,
+        maxPendingPushBytes: 524_288,
+        disconnectGraceMs: 30_000,
+        membershipSweepMs: 60_000,
+      },
       capacityRows: 20,
       capacityWarnPercent: 60,
       capacityCriticalPercent: 90,
@@ -360,6 +382,7 @@ describe('notification configuration', () => {
     expect(Object.isFrozen(config.notifications.dispatcher)).toBe(true);
     expect(Object.isFrozen(config.notifications.retention)).toBe(true);
     expect(Object.isFrozen(config.notifications.projection)).toBe(true);
+    expect(Object.isFrozen(config.notifications.v2)).toBe(true);
   });
 
   it('rejects a critical threshold that is not above the warning threshold', () => {
@@ -418,5 +441,91 @@ describe('error code set', () => {
     expect(DAEMON_ERROR_CODES).toContain('startup_failed');
     expect(DAEMON_ERROR_CODES).toContain('shutdown_failed');
     expect(DAEMON_ERROR_CODES).not.toContain('shutdown_timeout');
+  });
+});
+
+describe('WS v2 configuration', () => {
+  const v = CONFIG_ENV_VARS;
+
+  it('uses Owner §10.1 fallbacks when no v2 env is set', () => {
+    const config = loadConfig({ [v.dataDir]: 'x', ...policyEnv() });
+    expect(config.notifications.v2).toStrictEqual({
+      terminalMaxAgeMs: 86_400_000,
+      terminalMaxItemsPerPersona: 100,
+      pageSize: 50,
+      maxItemsPerSnapshot: 5_000,
+      maxBytesPerSnapshot: 4_194_304,
+      maxPendingPushMessages: 32,
+      maxPendingPushBytes: 524_288,
+      disconnectGraceMs: 30_000,
+      membershipSweepMs: 60_000,
+    });
+    expect(Object.isFrozen(config.notifications.v2)).toBe(true);
+  });
+
+  it('accepts every v2 env override', () => {
+    const config = loadConfig({
+      [v.dataDir]: 'x',
+      ...policyEnv(),
+      [v.notificationV2TerminalMaxAgeMs]: '1000',
+      [v.notificationV2TerminalMaxItems]: '7',
+      [v.notificationV2PageSize]: '3',
+      [v.notificationV2MaxItems]: '11',
+      [v.notificationV2MaxBytes]: '4096',
+      [v.notificationV2PendingMessages]: '4',
+      [v.notificationV2PendingBytes]: '2048',
+      [v.notificationV2DisconnectGraceMs]: '5000',
+      [v.notificationV2MembershipSweepMs]: '7500',
+    });
+    expect(config.notifications.v2).toStrictEqual({
+      terminalMaxAgeMs: 1000,
+      terminalMaxItemsPerPersona: 7,
+      pageSize: 3,
+      maxItemsPerSnapshot: 11,
+      maxBytesPerSnapshot: 4096,
+      maxPendingPushMessages: 4,
+      maxPendingPushBytes: 2048,
+      disconnectGraceMs: 5000,
+      membershipSweepMs: 7500,
+    });
+  });
+
+  it('rejects v2 values outside their bounds', () => {
+    for (const [name, value] of [
+      [v.notificationV2TerminalMaxAgeMs, '0'],
+      [v.notificationV2TerminalMaxItems, '0'],
+      [v.notificationV2PageSize, '0'],
+      [v.notificationV2MaxItems, '0'],
+      [v.notificationV2MaxBytes, '0'],
+      [v.notificationV2PendingMessages, '0'],
+      [v.notificationV2PendingMessages, '65'],
+      [v.notificationV2PendingBytes, '0'],
+      [v.notificationV2PendingBytes, '1048577'],
+      [v.notificationV2DisconnectGraceMs, '0'],
+      [v.notificationV2MembershipSweepMs, '0'],
+    ] as const) {
+      expect(
+        codeOf(() => loadConfig({ [v.dataDir]: 'x', ...policyEnv(), [name]: value })),
+        `${name}=${value}`,
+      ).toBe('config_invalid');
+    }
+  });
+
+  it('rejects a staging budget above the connection budget', () => {
+    for (const name of [v.notificationV2PendingMessages, v.notificationV2PendingBytes]) {
+      const limit =
+        CONFIG_LIMITS[
+          name === v.notificationV2PendingMessages
+            ? 'notificationV2PendingMessages'
+            : 'notificationV2PendingBytes'
+        ];
+      const env = {
+        [v.dataDir]: 'x',
+        ...policyEnv(),
+        [name]: String(limit.max + 1),
+      };
+      expect(codeOf(() => loadConfig(env))).toBe('config_invalid');
+      expect(detailsOf(() => loadConfig(env))['variable']).toBe(name);
+    }
   });
 });
