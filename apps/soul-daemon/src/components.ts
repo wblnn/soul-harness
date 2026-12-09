@@ -198,6 +198,10 @@ export const DEFAULT_V2_SNAPSHOT_LIMITS: EventSnapshotLimits = Object.freeze({
 
 export const DEFAULT_V2_DISCONNECT_GRACE_MS = 30_000;
 export const DEFAULT_V2_MEMBERSHIP_SWEEP_MS = 60_000;
+export const DEFAULT_V2_PENDING_PUSH = Object.freeze({
+  maxPendingPushMessages: 32,
+  maxPendingPushBytes: 524_288,
+});
 
 /**
  * E4b assembles the notification subsystem and the per-subscriber router used
@@ -239,11 +243,12 @@ export function createDaemonNotifications(input: {
     router,
     lifecycle,
     snapshotService: createRuntimeSnapshotService({ store: input.store }),
-    v2Config: {
+    v2Config: Object.freeze({
       snapshotLimits: DEFAULT_V2_SNAPSHOT_LIMITS,
       disconnectGraceMs: DEFAULT_V2_DISCONNECT_GRACE_MS,
       membershipSweepMs: DEFAULT_V2_MEMBERSHIP_SWEEP_MS,
       projection: input.notifications.projection,
-    },
+      ...DEFAULT_V2_PENDING_PUSH,
+    }),
   };
 }

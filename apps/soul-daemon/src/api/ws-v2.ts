@@ -34,7 +34,6 @@ import type { SocketSlot } from './ws.js';
 const AUTH_TIMEOUT_MS = 5_000;
 const MAX_QUEUE_MESSAGES = 64;
 const MAX_QUEUE_BYTES = 1024 * 1024;
-const MAX_PRE_LIVE = 512;
 
 const CLOSE = {
   authTimeout: 1008,
@@ -45,6 +44,8 @@ const CLOSE = {
   unknownMessage: 1003,
   serverBusy: 1013,
   slowClient: 1013,
+  preLiveOverflow: 1013,
+  projectionReconnect: 1013,
   snapshotFailed: 1011,
   daemonStop: 1001,
 } as const;
@@ -54,6 +55,8 @@ export interface WsV2Config {
   readonly disconnectGraceMs: number;
   readonly membershipSweepMs: number;
   readonly projection: ProjectionConsumerConfig;
+  readonly maxPendingPushMessages: number;
+  readonly maxPendingPushBytes: number;
 }
 
 export interface WsV2Services {
@@ -81,6 +84,7 @@ interface QueueItem {
 interface PendingLive {
   readonly notification: ProjectionNotification;
   readonly reason: StatusReason | null;
+  readonly bytes: number;
 }
 
 interface ParsedAuth {
@@ -186,6 +190,7 @@ export class WsV2Connection {
   #queueBytes = 0;
   #sending = false;
   #preLive: PendingLive[] = [];
+  #preLiveBytes = 0;
   #reasonBySequence = new Map<string, StatusReason | null>();
   #sweeping = false;
 
@@ -398,25 +403,37 @@ export class WsV2Connection {
     const reason = this.#reasonBySequence.get(key) ?? null;
     this.#reasonBySequence.delete(key);
     if (!this.#live) {
-      if (this.#preLive.length >= MAX_PRE_LIVE) {
-        this.#close(CLOSE.slowClient, 'slow_client', true);
-        throw new Error('slow_client');
+      const bytes = Buffer.byteLength(JSON.stringify(this.#eventStatus(notification, reason)));
+      if (
+        this.#preLive.length >= this.#services.config.maxPendingPushMessages ||
+        this.#preLiveBytes + bytes > this.#services.config.maxPendingPushBytes
+      ) {
+        this.#close(CLOSE.preLiveOverflow, 'pre_live_overflow', true);
+        throw new Error('pre_live_overflow');
       }
-      this.#preLive.push({ notification, reason });
+      this.#preLive.push({ notification, reason, bytes });
+      this.#preLiveBytes += bytes;
       return;
     }
     this.#deliver(notification, reason);
   }
 
-  #deliver(notification: ProjectionNotification, reason: StatusReason | null): void {
-    this.#send({
+  #eventStatus(
+    notification: ProjectionNotification,
+    reason: StatusReason | null,
+  ): Record<string, unknown> {
+    return {
       type: 'event_status',
       personaId: notification.personaId,
       eventId: notification.eventId,
       status: notification.status,
       statusReason: reason,
       sequence: notification.sequence,
-    });
+    };
+  }
+
+  #deliver(notification: ProjectionNotification, reason: StatusReason | null): void {
+    this.#send(this.#eventStatus(notification, reason));
     const message = this.#coordinator?.onEvent({
       personaId: notification.personaId,
       eventId: notification.eventId,
@@ -429,6 +446,7 @@ export class WsV2Connection {
   #flushPreLive(): void {
     const pending = this.#preLive;
     this.#preLive = [];
+    this.#preLiveBytes = 0;
     for (const item of pending) this.#deliver(item.notification, item.reason);
   }
 
@@ -456,10 +474,14 @@ export class WsV2Connection {
     }
     if (result.status === 'recalibrate_required') {
       this.#invalidate(message.personaId, 'membership_inconsistent', message.c6);
-      this.#close(CLOSE.slowClient, 'projection_recalibration', true);
+      this.#close(CLOSE.projectionReconnect, 'projection_recalibrate_reconnect', true);
     }
   }
 
+  // Interim: a single-Persona gap/overflow closes the whole connection so the
+  // client can reconnect and re-snapshot. 1013 is deliberate here (reconnect
+  // recovery), not the slow-client queue overflow reason. E4c replaces this
+  // with pause-Persona plus local Pull.
   #onRecoveryRequired(signal: ProjectionRecoverySignal): void {
     if (this.#closed) return;
     const coordinator = this.#coordinator;
@@ -469,7 +491,11 @@ export class WsV2Connection {
       signal.reason === 'gap' ? 'gap' : 'overflow',
       coordinator.boundary(signal.personaId),
     );
-    this.#close(CLOSE.slowClient, 'projection_recovery', true);
+    this.#close(
+      CLOSE.projectionReconnect,
+      signal.reason === 'gap' ? 'projection_gap_reconnect' : 'projection_overflow_reconnect',
+      true,
+    );
   }
 
   #invalidate(
@@ -593,6 +619,7 @@ export class WsV2Connection {
     this.#queue = [];
     this.#queueBytes = 0;
     this.#preLive = [];
+    this.#preLiveBytes = 0;
     this.#reasonBySequence.clear();
     if (this.#registered && this.#subscriberId !== null) {
       try {

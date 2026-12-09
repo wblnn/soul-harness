@@ -2,13 +2,21 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { AdapterId, EventId, PersonaId, SourceId } from '@soul-harness/contracts';
+import type {
+  AdapterId,
+  EventId,
+  PersonaId,
+  SourceId,
+  StatusReason,
+} from '@soul-harness/contracts';
+import type { NotificationClaim } from '@soul-harness/persistence';
 import { createRepositories, migrate, openStore, type Store } from '@soul-harness/persistence';
 import {
   createNotificationConsumerRouter,
   createNotificationDispatcher,
   createNotificationSubscriberLifecycle,
   createRuntimeSnapshotService,
+  type RuntimeSnapshotService,
 } from '@soul-harness/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -136,7 +144,15 @@ function commit(store: Store, id: EventId = EVENT): void {
 
 async function makeServices(
   store: Store,
-  options: { graceMs?: number; terminalMaxAgeMs?: number; sweepMs?: number } = {},
+  options: {
+    graceMs?: number;
+    terminalMaxAgeMs?: number;
+    sweepMs?: number;
+    maxPendingPushMessages?: number;
+    maxPendingPushBytes?: number;
+    projectionMaxPending?: number;
+    projectionMaxReorder?: number;
+  } = {},
 ): Promise<{
   api: DaemonApi;
   services: WsV2Services;
@@ -161,7 +177,12 @@ async function makeServices(
       },
       disconnectGraceMs: options.graceMs ?? 80,
       membershipSweepMs: options.sweepMs ?? 20_000,
-      projection: { maxPendingPerPersona: 8, maxReorderPerPersona: 4 },
+      projection: {
+        maxPendingPerPersona: options.projectionMaxPending ?? 8,
+        maxReorderPerPersona: options.projectionMaxReorder ?? 4,
+      },
+      maxPendingPushMessages: options.maxPendingPushMessages ?? 32,
+      maxPendingPushBytes: options.maxPendingPushBytes ?? 524_288,
     },
     logger: noop,
   };
@@ -179,6 +200,53 @@ async function makeServer(services: WsV2Services): Promise<LocalApiServer> {
   await server.listen();
   servers.push(server);
   return server;
+}
+
+function claimFor(
+  subscriberId: string,
+  sequence: number,
+  statusReason: StatusReason | null = null,
+): NotificationClaim {
+  return {
+    notificationId: sequence,
+    subscriberId,
+    personaId: PERSONA,
+    eventId: EVENT,
+    sequence,
+    status: 'accepted',
+    statusReason,
+    createdAt: Date.now(),
+    attempt: 1,
+    generation: 1,
+    leaseExpiresAt: Date.now() + 30_000,
+  };
+}
+
+function fakeSnapshotService(
+  real: RuntimeSnapshotService,
+  services: WsV2Services,
+  count: number,
+  statusReason: StatusReason | null = null,
+): RuntimeSnapshotService {
+  return {
+    ...real,
+    read(input) {
+      const subscriberId = services.lifecycle.listActive()[0]?.subscriberId;
+      if (subscriberId !== undefined) {
+        for (let sequence = 1; sequence <= count; sequence += 1) {
+          void services.router.consumer(claimFor(subscriberId, sequence, statusReason), {
+            subscriberId,
+            personaId: PERSONA,
+            sequence,
+            attempt: 1,
+            generation: 1,
+            logger: noop,
+          });
+        }
+      }
+      return real.read(input);
+    },
+  };
 }
 
 interface Messages {
@@ -252,13 +320,17 @@ async function authenticate(
 }
 
 function nextClose(socket: WebSocket): Promise<number> {
+  return nextCloseInfo(socket).then((closed) => closed.code);
+}
+
+function nextCloseInfo(socket: WebSocket): Promise<{ code: number; reason: string }> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('close timeout')), 3000);
     socket.addEventListener(
       'close',
       (event) => {
         clearTimeout(timer);
-        resolve(event.code);
+        resolve({ code: event.code, reason: event.reason });
       },
       { once: true },
     );
@@ -375,5 +447,60 @@ describe('soul.ws.v2', () => {
     expect(exit).not.toBeNull();
     expect(exit?.['tombstone']).toBe(true);
     socket.close();
+  });
+
+  it('uses the Owner pre-live limits and closes 1013 on count overflow without a snapshot_complete', async () => {
+    const store = makeStore();
+    const base = await makeServices(store, { projectionMaxPending: 64 });
+    expect(base.services.config.maxPendingPushMessages).toBe(32);
+    expect(base.services.config.maxPendingPushBytes).toBe(524_288);
+    const services: WsV2Services = {
+      ...base.services,
+      snapshotService: fakeSnapshotService(base.services.snapshotService, base.services, 33),
+    };
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    socket.send(JSON.stringify({ type: 'auth', token: TOKEN }));
+    expect(await nextClose(socket)).toBe(1013);
+    expect(messages.all().some((message) => message['type'] === 'snapshot_complete')).toBe(false);
+  });
+
+  it('closes 1013 when the pre-live byte budget is exceeded without a snapshot_complete', async () => {
+    const store = makeStore();
+    const base = await makeServices(store, {
+      projectionMaxPending: 64,
+    });
+    const services: WsV2Services = {
+      ...base.services,
+      snapshotService: fakeSnapshotService(
+        base.services.snapshotService,
+        base.services,
+        1,
+        'x'.repeat(600_000) as StatusReason,
+      ),
+    };
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    socket.send(JSON.stringify({ type: 'auth', token: TOKEN }));
+    expect(await nextClose(socket)).toBe(1013);
+    expect(messages.all().some((message) => message['type'] === 'snapshot_complete')).toBe(false);
+  });
+
+  it('uses a distinct reconnect reason for projection gap, not slow-client overflow', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store, { projectionMaxReorder: 0 });
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    const { subscriberId } = await authenticate(socket, messages);
+    await services.router.consumer(claimFor(subscriberId, 3), {
+      subscriberId,
+      personaId: PERSONA,
+      sequence: 3,
+      attempt: 1,
+      generation: 1,
+      logger: noop,
+    });
+    const closed = await nextCloseInfo(socket);
+    expect(closed).toStrictEqual({ code: 1013, reason: 'projection_gap_reconnect' });
   });
 });
