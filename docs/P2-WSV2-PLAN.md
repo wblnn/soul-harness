@@ -480,6 +480,22 @@ Daemon
 | `disconnectGraceMs` | `30000`（30s） | D-C 断连宽限 |
 | `maxV2Connections` | 复用已认证 `32` 槽 | 不新增绕过既有槽位保护的连接预算 |
 
+【E7a 注记】**上述 v2 参数已 env 配置化**（E7a）。以下环境变量覆盖 Owner fallback；越界或跨字段超限会在启动时 `config_invalid`，不会静默回退到另一个生产默认。
+
+| 环境变量 | Owner fallback | 允许范围 |
+|---|---:|---:|
+| `SOUL_NOTIFICATION_V2_TERMINAL_MAX_AGE_MS` | 86400000 | 1–2147483647 |
+| `SOUL_NOTIFICATION_V2_TERMINAL_MAX_ITEMS_PER_PERSONA` | 100 | 1–1000000 |
+| `SOUL_NOTIFICATION_V2_PAGE_SIZE` | 50 | 1–500 |
+| `SOUL_NOTIFICATION_V2_MAX_ITEMS_PER_SNAPSHOT` | 5000 | 1–1000000 |
+| `SOUL_NOTIFICATION_V2_MAX_BYTES_PER_SNAPSHOT` | 4194304 | 1–67108864 |
+| `SOUL_NOTIFICATION_V2_MAX_PENDING_PUSH_MESSAGES` | 32 | 1–64 |
+| `SOUL_NOTIFICATION_V2_MAX_PENDING_PUSH_BYTES` | 524288 | 1–1048576 |
+| `SOUL_NOTIFICATION_V2_DISCONNECT_GRACE_MS` | 30000 | 1–600000 |
+| `SOUL_NOTIFICATION_V2_MEMBERSHIP_SWEEP_MS` | 60000 | 100–86400000 |
+
+`maxPendingPushMessages/Bytes` 必须不超过连接级 64 条 / 1 MiB 预算；它们是更严格的子限制，不是额外预算。连接级出站预算本身仍是 64 条 / 1 MiB。projection 256/32 的既有 env 不变。
+
 
 ### 10.2 与 projection 256/32 保留项的关系
 
@@ -596,7 +612,7 @@ Daemon
 3. **E5 projection 256/32**——**已追认（2026-12-07）**；保留项关闭，保持可配置。
 4. **订阅默认范围 / Session filter**——仍待 Owner 确认；ADR 推荐默认全部可访问、Session filter 暂缓。
 5. **管理 API 路径/actor 来源/operationId 规则**（§8）——仍待定；本计划给出建议，未定稿。
-6. **v1 支持期限/迁移节奏**——仍待定；不影响协议方向，但影响发布。
+6. **v1 支持期限/迁移节奏**——仍待定；现状是 v1/v2 共存，退场节奏由 Owner 决定，本计划不擅自定日期或迁移顺序。
 
 
 ### 14.2 停止条件
