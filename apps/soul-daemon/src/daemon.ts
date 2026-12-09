@@ -64,6 +64,7 @@ import type { Logger } from './logger.js';
 import { loadOrCreateApiToken, type ApiTokenVerifier } from './api/token.js';
 import { createDaemonApiFacade } from './api/daemon-api.js';
 import { createLocalApiServer, type LocalApiServer } from './api/server.js';
+import { convergeWsGrace, type WsGraceConvergence } from './ws-grace.js';
 import type { Readiness } from './api/wire.js';
 import {
   API_ASSEMBLED_SURFACE,
@@ -253,6 +254,7 @@ export class SoulDaemon {
   #ingress: ReturnType<typeof createDaemonIngress> | null = null;
   #scheduler: ReturnType<typeof createDaemonScheduler> | null = null;
   #notifications: DaemonNotificationComponents | null = null;
+  #wsGrace: WsGraceConvergence | null = null;
   #surface: DaemonRuntimeSurface = CURRENT_RUNTIME_SURFACE;
   #recovery: DaemonRecoverySummary | null = null;
   #recoveryAbort: AbortController | null = null;
@@ -741,6 +743,9 @@ export class SoulDaemon {
       clearInterval(this.#capacityTimer);
       this.#capacityTimer = null;
     }
+    const grace = this.#wsGrace;
+    this.#wsGrace = null;
+    grace?.clear();
     const components = this.#notifications;
     this.#notifications = null;
     if (components === null) {
@@ -957,6 +962,31 @@ export class SoulDaemon {
       state: 'assembled',
       httpExposure: 'none',
     });
+    const notifications = this.#notifications;
+    if (notifications === null) {
+      throw new DaemonError(
+        'notification_start_failed',
+        'notification components are not assembled',
+      );
+    }
+    try {
+      this.#wsGrace = convergeWsGrace({
+        lifecycle: notifications.lifecycle,
+        now: now(),
+        graceMs: notifications.v2Config.disconnectGraceMs,
+        logger,
+      });
+      this.#logger.info('step_ok', {
+        step: 'ws_grace_restart',
+        pending: this.#wsGrace.pending(),
+      });
+    } catch (error) {
+      this.#throwAssemblyFailure(
+        error,
+        'notification_start_failed',
+        'WS restart grace convergence failed',
+      );
+    }
     await this.#boundary();
 
     this.#surface = API_ASSEMBLED_SURFACE;
