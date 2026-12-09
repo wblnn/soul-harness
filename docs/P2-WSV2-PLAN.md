@@ -218,6 +218,8 @@
 - `maxPendingPerPersona` / `maxReorderPerPersona` 使用 E6a 当前注入值 256 / 32；这是 **保留项**，不得为 v2 私自改动（§10）。
 - projection paused / overflow / gap 时按 C4.9 暂停该 Persona，不阻塞其他 Persona；需要校准时发 `projection_invalidation` 或等待局部 Pull。
 
+【E4b-ii interim 注记】单个 Persona 的 gap / overflow / C6 recalibration 当前会关闭整条连接，由客户端重连后重新 Snapshot；这是 interim。E4c 以 **pause-Persona + 局部 Pull** 替换，并纳入 E4c 验收。
+
 ### 3.4 慢客户端背压隔离
 
 【事实】v1 出站队列 64 条 / 1 MiB；超限 1013 `slow_client`；不能阻塞写事务。
@@ -331,6 +333,8 @@
 - 成员消息的丢失不是 at-least-once；通过 version/epoch 和完整校准恢复；
 - C6 成员变化可由 Snapshot/Pull 边界重建；concrete sweep 周期属于 Owner 参数（§10）。
 
+【E4b-ii 注记】C6 sweep 的权威成员读取经 E4b-0 的 `readAuthoritativeMembership`（B1）完成：它是一次独立的 E2 一致读，不绑定客户端 `snapshotId`、不建立分页源，也不改变客户端当前 Snapshot 边界；`snapshot_too_large` 如实上抛，该轮 sweep 不计算 exit。
+
 【本次建议】C6 版本推进算法：
 1. Snapshot 读取同一边界得到 `members(H)`；
 2. 为连接设置 `epoch` 和初始 `version`；
@@ -352,7 +356,7 @@ D-C 的硬条件：
 1. **触发范围**：只适用于 **WS 连接绑定的 subscriber**；触发条件严格限定为 WS 断连或该连接 consumer 消失。不得接入容量压力、backlog、G1、TTL 或任何“空间不足”信号；不得推广到其他内部消费者。
 2. **宽限**：断连后等待 `disconnectGraceMs=30000`（初始配置，可由 Owner 调整），宽限到期自动 `disable`，**不是 delete**，保留 cursor。
 3. **审计**：每次自动 disable 必须留下审计：`actor=system`、`reason=connection_closed`、实际宽限时长、close 原因。异常 close 与干净 close 同等触发，审计须区分原因。
-4. **未 ACK**：释放未 ACK claim 的 lease；cursor 不得越过尚未 ACK 的 sequence。自动 disable 不是 Skip，不取消历史交付义务。
+4. **未 ACK（A2 自然收敛）**：不新增显式 release 入口；consumer 失败走既有 `failAttempt` 释放 lease，未失败则按 lease 到期自然收敛。`claimNext` 跳过 `disconnected` subscriber；cursor 不得越过尚未 ACK 的 sequence。自动 disable 不是 Skip，不取消历史交付义务。
 5. **重连**：不复用旧 subscriber；新连接新建 subscriber 并重新取得 Snapshot。旧 subscriber 的 disabled 状态和 cursor 保留，后续按 retention/gap 规则处理。
 6. **显式管理**：管理面显式 disable Active 仍然允许；显式操作不是自动空间回收，也不受 D-C 触发条件限制。
 7. **范围边界**：D-C 不改变其他内部消费者、DLQ、retention、resync 或 G1 的语义；不得把自动 disable 用作容量或清理手段。

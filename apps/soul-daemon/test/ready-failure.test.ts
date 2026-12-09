@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+
+import { createRepositories, type Store } from '@soul-harness/persistence';
 import { join } from 'node:path';
 
 import { loadConfig, type DaemonConfig } from '../src/config.js';
@@ -405,6 +407,51 @@ describe('READY failure paths', () => {
     expect(daemon.status.lockHeld).toBe(true);
     expect(existsSync(join(dir, LOCK_FILE_NAME))).toBe(true);
     expect(exitCodeFor(caught)).toBe(6);
+  });
+
+  it('keeps the lock when a v2 connection is drained and Store.close throws', async () => {
+    control.mode = 'store-close-fail';
+    const dir = tempDir();
+    const { daemon } = makeDaemon(dir);
+    await daemon.start();
+
+    const store = control.schedulers[0]?.store as Store | undefined;
+    if (store === undefined) throw new Error('store was not observed');
+    createRepositories(store).personas.insert({
+      id: 'psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC' as never,
+      displayName: 'P',
+      state: 'RUNNING',
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    const token = readFileSync(join(dir, 'api.token'), 'utf8').trim();
+    const socket = new WebSocket('ws://127.0.0.1:18700/v1/ws', ['soul.ws.v2']);
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener('open', () => resolve(), { once: true });
+      socket.addEventListener('error', () => reject(new Error('v2 open failed')), { once: true });
+    });
+    const complete = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('snapshot timeout')), 3000);
+      socket.addEventListener('message', (event) => {
+        const message = JSON.parse(String(event.data)) as { type?: string };
+        if (message.type === 'snapshot_complete') {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    socket.send(JSON.stringify({ type: 'auth', token }));
+    await complete;
+
+    const caught = await daemon.stop('v2-close-failed').catch((error: unknown) => error);
+    expect(caught).toMatchObject({
+      code: 'shutdown_failed',
+      details: { failures: 1, first: 'sqlite_open' },
+    });
+    expect(daemon.status.storeOpen).toBe(false);
+    expect(daemon.status.lockHeld).toBe(true);
+    expect(existsSync(join(dir, LOCK_FILE_NAME))).toBe(true);
+    socket.close();
   });
 
   it('records an ingress close failure and still releases the lock', async () => {

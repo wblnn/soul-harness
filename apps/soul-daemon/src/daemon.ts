@@ -64,6 +64,7 @@ import type { Logger } from './logger.js';
 import { loadOrCreateApiToken, type ApiTokenVerifier } from './api/token.js';
 import { createDaemonApiFacade } from './api/daemon-api.js';
 import { createLocalApiServer, type LocalApiServer } from './api/server.js';
+import { convergeWsGrace, type WsGraceConvergence } from './ws-grace.js';
 import type { Readiness } from './api/wire.js';
 import {
   API_ASSEMBLED_SURFACE,
@@ -253,6 +254,7 @@ export class SoulDaemon {
   #ingress: ReturnType<typeof createDaemonIngress> | null = null;
   #scheduler: ReturnType<typeof createDaemonScheduler> | null = null;
   #notifications: DaemonNotificationComponents | null = null;
+  #wsGrace: WsGraceConvergence | null = null;
   #surface: DaemonRuntimeSurface = CURRENT_RUNTIME_SURFACE;
   #recovery: DaemonRecoverySummary | null = null;
   #recoveryAbort: AbortController | null = null;
@@ -741,6 +743,9 @@ export class SoulDaemon {
       clearInterval(this.#capacityTimer);
       this.#capacityTimer = null;
     }
+    const grace = this.#wsGrace;
+    this.#wsGrace = null;
+    grace?.clear();
     const components = this.#notifications;
     this.#notifications = null;
     if (components === null) {
@@ -847,6 +852,16 @@ export class SoulDaemon {
         'notification components are not assembled',
       );
     }
+    this.#wsGrace = convergeWsGrace({
+      lifecycle: components.lifecycle,
+      now: toRuntimeNow(this.#clock)(),
+      graceMs: components.v2Config.disconnectGraceMs,
+      logger: adaptRuntimeLogger(this.#logger),
+    });
+    this.#logger.info('step_ok', {
+      step: 'ws_grace_restart',
+      pending: this.#wsGrace.pending(),
+    });
     components.dispatcher.start();
     this.#logger.info('step_ok', {
       step: 'notification_dispatcher',
