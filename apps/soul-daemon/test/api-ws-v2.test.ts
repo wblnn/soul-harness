@@ -10,7 +10,13 @@ import type {
   StatusReason,
 } from '@soul-harness/contracts';
 import type { NotificationClaim } from '@soul-harness/persistence';
-import { createRepositories, migrate, openStore, type Store } from '@soul-harness/persistence';
+import {
+  PersistenceError,
+  createRepositories,
+  migrate,
+  openStore,
+  type Store,
+} from '@soul-harness/persistence';
 import {
   createNotificationConsumerRouter,
   createNotificationDispatcher,
@@ -29,7 +35,11 @@ type PersonaView = ReturnType<DaemonApi['listPersonas']>[number];
 
 const TOKEN = 'v'.repeat(43);
 const PERSONA = 'psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABC' as PersonaId;
+const PERSONA_B = 'psn_01JQ8Z3K5M7P9R2T4V6X8Z0ABD' as PersonaId;
 const EVENT = 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABD' as EventId;
+const EVENT_2 = 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABE' as EventId;
+const EVENT_3 = 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABF' as EventId;
+const EVENT_B2 = 'evt_01JQ8Z3K5M7P9R2T4V6X8Z0ABH' as EventId;
 const SOURCE = 'mc.chat' as SourceId;
 const ADAPTER = 'mc' as AdapterId;
 const PORT = 18700;
@@ -74,13 +84,15 @@ function makeStore(): Store {
   const store = openStore({ file: join(dir, 'soul.db') });
   migrate(store);
   stores.push(store);
-  createRepositories(store).personas.insert({
-    id: PERSONA,
-    displayName: 'P',
-    state: 'RUNNING',
-    createdAt: 0,
-    updatedAt: 0,
-  });
+  for (const personaId of [PERSONA, PERSONA_B]) {
+    createRepositories(store).personas.insert({
+      id: personaId,
+      displayName: personaId,
+      state: 'RUNNING',
+      createdAt: 0,
+      updatedAt: 0,
+    });
+  }
   return store;
 }
 
@@ -100,10 +112,10 @@ function status(): StatusView {
   } as unknown as StatusView;
 }
 
-function personaView(): PersonaView {
+function personaView(personaId: PersonaId = PERSONA): PersonaView {
   return {
-    id: PERSONA,
-    displayName: 'P',
+    id: personaId,
+    displayName: personaId,
     state: 'RUNNING',
     version: 1,
     createdAt: 0,
@@ -111,12 +123,15 @@ function personaView(): PersonaView {
   } as PersonaView;
 }
 
-function makeApi(): DaemonApi {
+function makeApi(personaIds: readonly PersonaId[] = [PERSONA]): DaemonApi {
+  const views = new Map<PersonaId, PersonaView>(
+    personaIds.map((personaId): [PersonaId, PersonaView] => [personaId, personaView(personaId)]),
+  );
   return {
     getStatus: () => status(),
     getReadiness: () => ({ ready: true, reason: null }),
-    listPersonas: () => [personaView()],
-    getPersona: (id) => (id === PERSONA ? personaView() : null),
+    listPersonas: () => [...views.values()],
+    getPersona: (id) => views.get(id as PersonaId) ?? null,
     createPersona: async () => personaView(),
     startPersona: async () => personaView(),
     suspendPersona: async () => personaView(),
@@ -129,10 +144,10 @@ function makeApi(): DaemonApi {
   };
 }
 
-function commit(store: Store, id: EventId = EVENT): void {
+function commit(store: Store, id: EventId = EVENT, personaId: PersonaId = PERSONA): void {
   createRepositories(store).events.commitP1Envelope({
     id,
-    personaId: PERSONA,
+    personaId,
     source: SOURCE,
     adapterId: ADAPTER,
     adapterEventRef: `ref-${id}`,
@@ -152,13 +167,14 @@ async function makeServices(
     maxPendingPushBytes?: number;
     projectionMaxPending?: number;
     projectionMaxReorder?: number;
+    api?: DaemonApi;
   } = {},
 ): Promise<{
   api: DaemonApi;
   services: WsV2Services;
   router: ReturnType<typeof createNotificationConsumerRouter>;
 }> {
-  const api = makeApi();
+  const api = options.api ?? makeApi();
   const router = createNotificationConsumerRouter();
   const lifecycle = createNotificationSubscriberLifecycle({ store });
   const services: WsV2Services = {
@@ -206,12 +222,14 @@ function claimFor(
   subscriberId: string,
   sequence: number,
   statusReason: StatusReason | null = null,
+  personaId: PersonaId = PERSONA,
+  eventId: EventId = EVENT,
 ): NotificationClaim {
   return {
     notificationId: sequence,
     subscriberId,
-    personaId: PERSONA,
-    eventId: EVENT,
+    personaId,
+    eventId,
     sequence,
     status: 'accepted',
     statusReason,
@@ -300,22 +318,43 @@ async function openV2(): Promise<{ socket: WebSocket; messages: Messages }> {
   return { socket, messages: collect(socket) };
 }
 
+interface AuthResult {
+  readonly subscriberId: string;
+  readonly complete: Record<string, unknown>;
+  readonly snapshotId: string;
+  readonly pages: readonly Record<string, unknown>[];
+}
+
 async function authenticate(
   socket: WebSocket,
   messages: Messages,
-): Promise<{ subscriberId: string; complete: Record<string, unknown> }> {
-  socket.send(JSON.stringify({ type: 'auth', token: TOKEN }));
+  personaIds?: readonly PersonaId[],
+): Promise<AuthResult> {
+  socket.send(
+    JSON.stringify({
+      type: 'auth',
+      token: TOKEN,
+      ...(personaIds === undefined ? {} : { subscription: { personaIds } }),
+    }),
+  );
   const hello = await messages.next();
   expect(hello['type']).toBe('hello');
   expect(hello['protocol']).toBe('soul.ws.v2');
   expect(typeof hello['subscriberId']).toBe('string');
   expect((await messages.next())['type']).toBe('snapshot');
+  const pages: Record<string, unknown>[] = [];
   for (;;) {
     const message = await messages.next();
     if (message['type'] === 'snapshot_complete') {
-      return { subscriberId: hello['subscriberId'] as string, complete: message };
+      return {
+        subscriberId: hello['subscriberId'] as string,
+        complete: message,
+        snapshotId: pages[0]?.['snapshotId'] as string,
+        pages,
+      };
     }
     expect(message['type']).toBe('event_snapshot');
+    pages.push(message);
   }
 }
 
@@ -486,7 +525,7 @@ describe('soul.ws.v2', () => {
     expect(messages.all().some((message) => message['type'] === 'snapshot_complete')).toBe(false);
   });
 
-  it('uses a distinct reconnect reason for projection gap, not slow-client overflow', async () => {
+  it('pauses one Persona and recovers it with a local Pull without closing', async () => {
     const store = makeStore();
     const { services } = await makeServices(store, { projectionMaxReorder: 0 });
     await makeServer(services);
@@ -500,7 +539,171 @@ describe('soul.ws.v2', () => {
       generation: 1,
       logger: noop,
     });
-    const closed = await nextCloseInfo(socket);
-    expect(closed).toStrictEqual({ code: 1013, reason: 'projection_gap_reconnect' });
+    const invalidation = await messages.next();
+    expect(invalidation).toMatchObject({
+      type: 'projection_invalidation',
+      personaId: PERSONA,
+      reason: 'gap',
+    });
+
+    socket.send(JSON.stringify({ type: 'pull', personaIds: [PERSONA] }));
+    expect((await messages.next())['type']).toBe('snapshot');
+    expect((await messages.next())['type']).toBe('event_snapshot');
+    expect((await messages.next())['type']).toBe('snapshot_complete');
+
+    await services.router.consumer(claimFor(subscriberId, 1), {
+      subscriberId,
+      personaId: PERSONA,
+      sequence: 1,
+      attempt: 1,
+      generation: 1,
+      logger: noop,
+    });
+    const recovered = await messages.next();
+    expect(recovered).toMatchObject({ type: 'event_status', sequence: 1 });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('keeps another Persona live while one Persona is locally recalibrated', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store, {
+      api: makeApi([PERSONA, PERSONA_B]),
+      projectionMaxReorder: 0,
+    });
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    const { subscriberId } = await authenticate(socket, messages, [PERSONA, PERSONA_B]);
+
+    await services.router.consumer(claimFor(subscriberId, 3), {
+      subscriberId,
+      personaId: PERSONA,
+      sequence: 3,
+      attempt: 1,
+      generation: 1,
+      logger: noop,
+    });
+    expect((await messages.next())['type']).toBe('projection_invalidation');
+
+    socket.send(JSON.stringify({ type: 'pull', personaIds: [PERSONA] }));
+    expect((await messages.next())['type']).toBe('snapshot');
+    for (;;) {
+      const message = await messages.next();
+      if (message['type'] === 'snapshot_complete') break;
+      expect(message['type']).toBe('event_snapshot');
+    }
+
+    commit(store, EVENT_B2, PERSONA_B);
+    await services.router.consumer(claimFor(subscriberId, 1, null, PERSONA_B, EVENT_B2), {
+      subscriberId,
+      personaId: PERSONA_B,
+      sequence: 1,
+      attempt: 1,
+      generation: 1,
+      logger: noop,
+    });
+    expect(await messages.next()).toMatchObject({
+      type: 'event_status',
+      personaId: PERSONA_B,
+      eventId: EVENT_B2,
+      sequence: 1,
+    });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('maps capacity and non-capacity Pull read errors separately', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store);
+    await makeServer(services);
+    const { socket, messages } = await openV2();
+    await authenticate(socket, messages);
+    const mutable = services.snapshotService as unknown as { read: () => never };
+
+    mutable.read = () => {
+      throw new Error('db_error');
+    };
+    socket.send(JSON.stringify({ type: 'pull' }));
+    expect(await messages.next()).toMatchObject({
+      type: 'error',
+      code: 'notification_unavailable',
+    });
+
+    mutable.read = () => {
+      throw new PersistenceError('snapshot_too_large', 'snapshot too large');
+    };
+    socket.send(JSON.stringify({ type: 'pull' }));
+    expect(await messages.next()).toMatchObject({
+      type: 'error',
+      code: 'snapshot_too_large',
+    });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('supports full Pull, local Pull and stale cursor errors without closing', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store);
+    await makeServer(services);
+    commit(store, EVENT);
+    commit(store, EVENT_2);
+    commit(store, EVENT_3);
+    const { socket, messages } = await openV2();
+    const auth = await authenticate(socket, messages);
+    expect(auth.pages).toHaveLength(2);
+
+    socket.send(JSON.stringify({ type: 'pull', personaIds: [PERSONA] }));
+    expect((await messages.next())['type']).toBe('snapshot');
+    const localPages: Record<string, unknown>[] = [];
+    for (;;) {
+      const message = await messages.next();
+      if (message['type'] === 'snapshot_complete') break;
+      expect(message['type']).toBe('event_snapshot');
+      localPages.push(message);
+    }
+    expect(localPages.length).toBeGreaterThan(0);
+    expect(localPages[0]?.['snapshotId']).not.toBe(auth.snapshotId);
+
+    socket.send(JSON.stringify({ type: 'pull' }));
+    expect((await messages.next())['type']).toBe('snapshot');
+    let fullSnapshotId = '';
+    for (;;) {
+      const message = await messages.next();
+      if (message['type'] === 'snapshot_complete') break;
+      expect(message['type']).toBe('event_snapshot');
+      fullSnapshotId = String(message['snapshotId']);
+    }
+    expect(fullSnapshotId).not.toBe(auth.snapshotId);
+
+    const staleCursor = (auth.pages[0]?.['page'] as { cursor: string }).cursor;
+    socket.send(
+      JSON.stringify({
+        type: 'pull',
+        snapshotId: auth.snapshotId,
+        cursor: staleCursor,
+      }),
+    );
+    expect(await messages.next()).toMatchObject({
+      type: 'error',
+      code: 'stale_snapshot',
+    });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('continues the same snapshot from an opaque cursor', async () => {
+    const store = makeStore();
+    const { services } = await makeServices(store);
+    await makeServer(services);
+    commit(store, EVENT);
+    commit(store, EVENT_2);
+    commit(store, EVENT_3);
+    const { socket, messages } = await openV2();
+    const auth = await authenticate(socket, messages);
+    const firstCursor = (auth.pages[0]?.['page'] as { cursor: string }).cursor;
+    socket.send(JSON.stringify({ type: 'pull', snapshotId: auth.snapshotId, cursor: firstCursor }));
+    const page = await messages.next();
+    expect(page).toMatchObject({
+      type: 'event_snapshot',
+      snapshotId: auth.snapshotId,
+    });
+    expect((page['events'] as unknown[]).length).toBeGreaterThan(0);
+    expect(socket.readyState).toBe(WebSocket.OPEN);
   });
 });

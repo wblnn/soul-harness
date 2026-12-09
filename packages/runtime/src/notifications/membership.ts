@@ -45,6 +45,13 @@ export interface ProjectionMembershipCoordinatorOptions {
 export interface ProjectionMembershipCoordinator {
   initialize(snapshot: RuntimeSnapshot): ReadonlyMap<PersonaId, C6ProjectionBoundary>;
   boundary(personaId: PersonaId): C6ProjectionBoundary;
+  /** Narrow local-Pull reset for one Persona; all other Personas are untouched. */
+  recalibratePersona(input: {
+    readonly personaId: PersonaId;
+    readonly snapshotId: string;
+    readonly h: number;
+    readonly members: readonly EventId[];
+  }): C6ProjectionBoundary;
   onEvent(input: {
     readonly personaId: PersonaId;
     readonly eventId: EventId;
@@ -62,9 +69,10 @@ export interface ProjectionMembershipCoordinator {
 
 interface PersonaMembership {
   readonly personaId: PersonaId;
-  readonly h: number;
+  h: number;
   readonly members: Set<EventId>;
   version: number;
+  token: string;
 }
 
 const DEFAULT_TIMERS: MembershipTimers = {
@@ -109,6 +117,12 @@ function cloneBoundary(
   return { epoch, version, invalidationToken };
 }
 
+function assertSnapshotId(value: unknown): asserts value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 128) {
+    invalid('snapshotId', 'must be a non-empty string of at most 128 characters');
+  }
+}
+
 export function createProjectionMembershipCoordinator(
   options: ProjectionMembershipCoordinatorOptions,
 ): ProjectionMembershipCoordinator {
@@ -127,7 +141,7 @@ export function createProjectionMembershipCoordinator(
   };
 
   const boundaryOf = (state: PersonaMembership): C6ProjectionBoundary =>
-    cloneBoundary(epoch, state.version, snapshotId);
+    cloneBoundary(epoch, state.version, state.token);
 
   const message = (
     state: PersonaMembership,
@@ -161,6 +175,7 @@ export function createProjectionMembershipCoordinator(
           h: persona.h,
           members,
           version: 0,
+          token: snapshotId,
         };
         states.set(persona.personaId, state);
         boundaries.set(persona.personaId, boundaryOf(state));
@@ -172,6 +187,27 @@ export function createProjectionMembershipCoordinator(
     boundary(personaId: PersonaId): C6ProjectionBoundary {
       if (!isPersonaId(personaId)) invalid('personaId', 'must be a PersonaId');
       return boundaryOf(stateOf(personaId));
+    },
+
+    recalibratePersona(input): C6ProjectionBoundary {
+      if (input === null || typeof input !== 'object') invalid('input', 'is required');
+      if (!isPersonaId(input.personaId)) invalid('personaId', 'must be a PersonaId');
+      assertSnapshotId(input.snapshotId);
+      assertNonNegativeInt(input.h, 'h');
+      if (!Array.isArray(input.members)) invalid('members', 'must be an array');
+      const members = new Set<EventId>();
+      for (const member of input.members) {
+        if (!isEventId(member)) invalid('members', 'must contain EventIds');
+        if (members.has(member)) invalid('members', 'must not contain duplicates');
+        members.add(member);
+      }
+      const state = stateOf(input.personaId);
+      state.h = input.h;
+      state.members.clear();
+      for (const member of members) state.members.add(member);
+      state.version = 0;
+      state.token = input.snapshotId;
+      return boundaryOf(state);
     },
 
     onEvent(input): RuntimeMembershipMessage | null {

@@ -218,7 +218,7 @@
 - `maxPendingPerPersona` / `maxReorderPerPersona` 使用 E6a 当前注入值 256 / 32；这是 **保留项**，不得为 v2 私自改动（§10）。
 - projection paused / overflow / gap 时按 C4.9 暂停该 Persona，不阻塞其他 Persona；需要校准时发 `projection_invalidation` 或等待局部 Pull。
 
-【E4b-ii interim 注记】单个 Persona 的 gap / overflow / C6 recalibration 当前会关闭整条连接，由客户端重连后重新 Snapshot；这是 interim。E4c 以 **pause-Persona + 局部 Pull** 替换，并纳入 E4c 验收。
+【E5 已替换】单个 Persona 的 gap / overflow / C6 recalibration 不再关闭整条连接：该 Persona 暂停并收到 `projection_invalidation`，客户端用 **局部 Pull（`pull.personaIds=[A]`）** 重新校准；其他 Persona 与连接继续。E4b-ii 的关连接行为已移除。
 
 ### 3.4 慢客户端背压隔离
 
