@@ -852,16 +852,6 @@ export class SoulDaemon {
         'notification components are not assembled',
       );
     }
-    this.#wsGrace = convergeWsGrace({
-      lifecycle: components.lifecycle,
-      now: toRuntimeNow(this.#clock)(),
-      graceMs: components.v2Config.disconnectGraceMs,
-      logger: adaptRuntimeLogger(this.#logger),
-    });
-    this.#logger.info('step_ok', {
-      step: 'ws_grace_restart',
-      pending: this.#wsGrace.pending(),
-    });
     components.dispatcher.start();
     this.#logger.info('step_ok', {
       step: 'notification_dispatcher',
@@ -972,6 +962,31 @@ export class SoulDaemon {
       state: 'assembled',
       httpExposure: 'none',
     });
+    const notifications = this.#notifications;
+    if (notifications === null) {
+      throw new DaemonError(
+        'notification_start_failed',
+        'notification components are not assembled',
+      );
+    }
+    try {
+      this.#wsGrace = convergeWsGrace({
+        lifecycle: notifications.lifecycle,
+        now: now(),
+        graceMs: notifications.v2Config.disconnectGraceMs,
+        logger,
+      });
+      this.#logger.info('step_ok', {
+        step: 'ws_grace_restart',
+        pending: this.#wsGrace.pending(),
+      });
+    } catch (error) {
+      this.#throwAssemblyFailure(
+        error,
+        'notification_start_failed',
+        'WS restart grace convergence failed',
+      );
+    }
     await this.#boundary();
 
     this.#surface = API_ASSEMBLED_SURFACE;
