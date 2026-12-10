@@ -149,6 +149,6 @@ describe('directory loading keeps its previous behaviour', () => {
     const store = storeIn(dir);
 
     // The packaged migrations directory loads and applies as before.
-    expect(migrate(store).applied).toStrictEqual([1, 2, 3, 4]);
+    expect(migrate(store).applied).toStrictEqual([1, 2, 3, 4, 5]);
   });
 });

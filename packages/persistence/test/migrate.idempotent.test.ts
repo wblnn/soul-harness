@@ -30,12 +30,12 @@ describe('restarting against an already migrated database', () => {
     const store = freshStore();
 
     const first = migrate(store);
-    expect(first.applied).toStrictEqual([1, 2, 3, 4]);
+    expect(first.applied).toStrictEqual([1, 2, 3, 4, 5]);
 
     const second = migrate(store);
     expect(second.applied).toStrictEqual([]);
-    expect(second.alreadyApplied).toStrictEqual([1, 2, 3, 4]);
-    expect(second.currentVersion).toBe(4);
+    expect(second.alreadyApplied).toStrictEqual([1, 2, 3, 4, 5]);
+    expect(second.currentVersion).toBe(5);
 
     const third = migrate(store);
     expect(third.applied).toStrictEqual([]);
@@ -45,7 +45,7 @@ describe('restarting against an already migrated database', () => {
       .get() as {
       n: number;
     };
-    expect(count.n).toBe(4);
+    expect(count.n).toBe(5);
   });
 
   it('keeps an existing database healthy across a real close/reopen cycle', () => {
@@ -62,7 +62,7 @@ describe('restarting against an already migrated database', () => {
 
     const result = migrate(second);
     expect(result.applied).toStrictEqual([]);
-    expect(result.alreadyApplied).toStrictEqual([1, 2, 3, 4]);
+    expect(result.alreadyApplied).toStrictEqual([1, 2, 3, 4, 5]);
     expect(() => verifySchema(second)).not.toThrow();
   });
 });

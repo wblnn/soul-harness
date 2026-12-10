@@ -56,6 +56,7 @@ export const CONFIG_ENV_VARS = {
   notificationV2PendingBytes: 'SOUL_NOTIFICATION_V2_MAX_PENDING_PUSH_BYTES',
   notificationV2DisconnectGraceMs: 'SOUL_NOTIFICATION_V2_DISCONNECT_GRACE_MS',
   notificationV2MembershipSweepMs: 'SOUL_NOTIFICATION_V2_MEMBERSHIP_SWEEP_MS',
+  adapterRotationOverlapMs: 'SOUL_ADAPTER_ROTATION_OVERLAP_MS',
 } as const;
 
 export const CONFIG_LIMITS = {
@@ -93,6 +94,7 @@ export const CONFIG_LIMITS = {
   notificationV2PendingBytes: { min: 1, max: 1_048_576, fallback: 524_288 },
   notificationV2DisconnectGraceMs: { min: 1, max: 600_000, fallback: 30_000 },
   notificationV2MembershipSweepMs: { min: 100, max: 86_400_000, fallback: 60_000 },
+  adapterRotationOverlapMs: { min: 0, max: 86_400_000, fallback: 86_400_000 },
 } as const;
 
 /**
@@ -144,6 +146,11 @@ export interface NotificationProjectionConfig {
   readonly maxReorderPerPersona: number;
 }
 
+export interface AdapterConfig {
+  /** Maximum time an old capability stays valid after rotation. */
+  readonly rotationOverlapMs: number;
+}
+
 export interface NotificationV2Config {
   readonly terminalMaxAgeMs: number;
   readonly terminalMaxItemsPerPersona: number;
@@ -181,6 +188,7 @@ export interface DaemonConfig {
   readonly scheduler: SchedulerConfig;
   readonly ingress: IngressConfig;
   readonly notifications: NotificationConfig;
+  readonly adapters: AdapterConfig;
 }
 
 interface IntBound {
@@ -337,6 +345,14 @@ export function loadConfig(
       env,
       CONFIG_ENV_VARS.schedulerPerUnit,
       CONFIG_LIMITS.schedulerPerUnit,
+    ),
+  });
+
+  const adapters: AdapterConfig = Object.freeze({
+    rotationOverlapMs: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.adapterRotationOverlapMs,
+      CONFIG_LIMITS.adapterRotationOverlapMs,
     ),
   });
 
@@ -521,5 +537,6 @@ export function loadConfig(
     scheduler,
     ingress,
     notifications,
+    adapters,
   });
 }

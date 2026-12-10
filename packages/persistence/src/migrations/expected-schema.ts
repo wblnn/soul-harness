@@ -17,6 +17,22 @@
  */
 
 export const P1_TABLE_COLUMNS = {
+  adapter_registry: [
+    'adapter_id',
+    'status',
+    'sources_json',
+    'persona_ids_json',
+    'capability_id',
+    'capability_hash',
+    'created_at',
+    'expires_at',
+    'rotated_at',
+    'revoked_at',
+    'version',
+    'previous_capability_id',
+    'previous_capability_hash',
+    'previous_expires_at',
+  ],
   personas: [
     'id',
     'display_name',
@@ -172,6 +188,8 @@ export const P1_INDEXES = [
   'ux_event_notification_dispositions_sequence',
   'ix_event_notification_dispositions_subscriber',
   'ix_event_notification_subscriber_audits_subscriber',
+  'ux_adapter_registry_previous_capability',
+  'ix_adapter_registry_status',
 ] as const;
 
 /**
@@ -180,6 +198,12 @@ export const P1_INDEXES = [
  * these strings by hand without re-reading `sqlite_master` after `migrate()`.
  */
 export const P1_SCHEMA_SQL = {
+  adapter_registry:
+    "CREATE TABLE adapter_registry ( adapter_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('active','revoked')), sources_json TEXT NOT NULL CHECK ( json_valid(sources_json) AND json_type(sources_json) = 'array' AND json_array_length(sources_json) > 0 ), persona_ids_json TEXT NOT NULL CHECK ( json_valid(persona_ids_json) AND json_type(persona_ids_json) = 'array' AND json_array_length(persona_ids_json) > 0 ), capability_id TEXT NOT NULL UNIQUE, capability_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL CHECK (expires_at > created_at), rotated_at INTEGER, revoked_at INTEGER, version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1), previous_capability_id TEXT, previous_capability_hash TEXT, previous_expires_at INTEGER, CHECK (status = 'active' OR revoked_at IS NOT NULL), CHECK (status = 'revoked' OR revoked_at IS NULL), CHECK ( (previous_capability_id IS NULL AND previous_capability_hash IS NULL AND previous_expires_at IS NULL) OR (previous_capability_id IS NOT NULL AND previous_capability_hash IS NOT NULL AND previous_expires_at IS NOT NULL) ), CHECK (rotated_at IS NULL OR rotated_at >= created_at) )",
+  ux_adapter_registry_previous_capability:
+    'CREATE UNIQUE INDEX ux_adapter_registry_previous_capability ON adapter_registry (previous_capability_hash) WHERE previous_capability_hash IS NOT NULL',
+  ix_adapter_registry_status:
+    'CREATE INDEX ix_adapter_registry_status ON adapter_registry (status)',
   events:
     "CREATE TABLE events ( id TEXT PRIMARY KEY, persona_id TEXT NOT NULL REFERENCES personas(id), session_id TEXT REFERENCES sessions(id), source TEXT NOT NULL, adapter_id TEXT NOT NULL, adapter_event_ref TEXT NOT NULL CHECK (length(adapter_event_ref) BETWEEN 1 AND 64), status TEXT NOT NULL CHECK (status IN ('received','accepted','noticed','understood', 'response_committed','acted','rejected','expired')), attention_outcome TEXT CHECK (attention_outcome IN ('not_evaluated','ignored','queued','partially_aware','fully_aware','forced_control')), salience REAL NOT NULL DEFAULT 0, summary TEXT, archive_ref TEXT, received_at INTEGER NOT NULL, occurred_at INTEGER, updated_at INTEGER NOT NULL, archive_disposition TEXT CHECK (archive_disposition IN ('required','excluded')), archive_state TEXT NOT NULL DEFAULT 'none' CHECK (archive_state IN ('none','pending','archived','failed','excluded')), status_reason TEXT, CHECK ( (status IN ('expired','rejected') AND status_reason IS NOT NULL) OR (status NOT IN ('expired','rejected') AND status_reason IS NULL) ), CHECK ( status_reason IS NULL OR (status = 'expired' AND status_reason IN ('buffer_lost','ttl_expired','queue_overflow')) OR (status = 'rejected' AND status_reason IN ('auth_failed','untrusted_source','schema_invalid','rate_limited', 'archive_unavailable','archive_conflict','processing_failed')) ) )",
   ix_events_persona_status:

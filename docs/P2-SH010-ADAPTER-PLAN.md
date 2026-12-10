@@ -614,16 +614,23 @@ daemon 只依赖 runtime 的 Ingress 公共接口
 
 ---
 
-## 12. Owner 待定
+## 12. Owner 待定与已裁决
+
+### 12.1 已裁决（Owner 委托审查方，2026-12-10）
+
+以下三项已裁决，后续实现不得自行重开：
+
+1. **capability TTL 与轮换重叠**：强制 TTL 为 30 天，不得永久有效；轮换最多保留 1 个旧证，重叠上限 ≤24h，重叠窗口可配置。
+2. **Registry 存储**：使用 SQLite 持久化（migration 0005）；生产 Registry 由 Daemon 拥有，经 Persistence Repository 访问，不建立 `daemon → adapter-sdk` 依赖，Registry wire 类型不入 Contracts。
+5. **scope 非空**：`sources` 与 `personaIds` 必须显式非空，禁止 `*` 通配；每项使用受控标识符。
+
+### 12.2 仍待 Owner 决定
 
 以下未决定前，对应实现不得启动：
 
-1. capability 是否强制 TTL、默认 TTL、轮换重叠上限。
-2. Registry 存储后端（文件 vs SQLite/Migration）、备份与恢复。
 3. 限流阈值（每秒/突发）、是否按 source 细分。
 4. 请求体上限是否从 64 KiB 提高，以及逐 Adapter 配额。
-5. `sources` / `personaIds` 是否必须显式非空（本设计建议必须）。
-6. 管理 API 的 adapters 路由是否纳入 E2，还是先用 CLI 管理。
+6. 管理 API 的 adapters 路由是否纳入 E2b，还是先用 CLI 管理。
 7. Origin 是否允许非浏览器 Adapter 完全省略（本设计建议允许）。
 8. 审计保留期、审计失败告警方式。
 9. 是否允许 capability 绑定多个 `adapterId`（本设计建议不允许）。

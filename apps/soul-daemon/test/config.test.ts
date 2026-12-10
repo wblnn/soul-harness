@@ -414,6 +414,37 @@ describe('notification configuration', () => {
   });
 });
 
+describe('adapter registry configuration', () => {
+  it('uses the 24h rotation overlap fallback and freezes the group', () => {
+    const config = loadConfig({ [CONFIG_ENV_VARS.dataDir]: 'x', ...policyEnv() });
+    expect(config.adapters).toStrictEqual({ rotationOverlapMs: 86_400_000 });
+    expect(Object.isFrozen(config.adapters)).toBe(true);
+  });
+
+  it('accepts a zero or in-range overlap and rejects out-of-range values', () => {
+    for (const value of ['0', '1000', '86400000']) {
+      const config = loadConfig({
+        [CONFIG_ENV_VARS.dataDir]: 'x',
+        ...policyEnv(),
+        [CONFIG_ENV_VARS.adapterRotationOverlapMs]: value,
+      });
+      expect(config.adapters.rotationOverlapMs).toBe(Number(value));
+    }
+    for (const value of ['-1', '86400001', '1.5', 'abc']) {
+      expect(
+        codeOf(() =>
+          loadConfig({
+            [CONFIG_ENV_VARS.dataDir]: 'x',
+            ...policyEnv(),
+            [CONFIG_ENV_VARS.adapterRotationOverlapMs]: value,
+          }),
+        ),
+        value,
+      ).toBe('config_invalid');
+    }
+  });
+});
+
 describe('configuration objects stay frozen', () => {
   it('freezes the outer config and each nested group', () => {
     const config = loadConfig(policyEnv({ [CONFIG_ENV_VARS.dataDir]: 'x' }));
@@ -423,6 +454,7 @@ describe('configuration objects stay frozen', () => {
     expect(Object.isFrozen(config.scheduler)).toBe(true);
     expect(Object.isFrozen(config.ingress)).toBe(true);
     expect(Object.isFrozen(config.notifications)).toBe(true);
+    expect(Object.isFrozen(config.adapters)).toBe(true);
   });
 });
 
