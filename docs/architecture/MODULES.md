@@ -1,7 +1,7 @@
 # MODULES — 模块边界与依赖规则
 
 - **地位**：模块职责与依赖方向的唯一权威描述。新增跨模块依赖前必须先改本文件。
-- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收签署与 CA-OPEN-15 关闭待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。验收草案见 `docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md`。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio、CLI **未实现**。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
+- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。验收记录见 `docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md`。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio、CLI **未实现**。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
 - **原则**：不为目录完整而创建空类。模块目录先有 `README.md` 说明职责与当前状态，代码在对应阶段再写。
 
 ---
@@ -103,13 +103,13 @@
 | 通道 | 地址 | 用途 |
 |---|---|---|
 | Daemon HTTP | `127.0.0.1:18700` | 命令与查询 |
-| Daemon WS | `127.0.0.1:18700` | v1：首帧鉴权的状态快照 pull；v2 服务端：Snapshot + Push + Pull（已实现，Owner 整批验收待签署） |
+| Daemon WS | `127.0.0.1:18700` | v1：首帧鉴权的状态快照 pull；v2 服务端：Snapshot + Push + Pull（已实现；Owner 整批验收 2026-12-10 PASS） |
 | Studio dev | `127.0.0.1:18701` | 仅开发期 |
 
 全部只监听 loopback。当前 Daemon HTTP/WS 固定在 `127.0.0.1:18700`，管理路由使用 Bearer Token，Health live/ready 匿名，Host/Origin 精确 allowlist；WS 使用首帧认证。
 
 - **v1（保留）**：`soul.ws.v1`，status-only Snapshot/Pull；不包含 Event Push，也不含 Event Snapshot。
-- **v2 服务端（已实现，验收待签）**：`soul.ws.v2`，Hybrid = 权威初始 Snapshot + 已提交 Event 状态 Push + Pull。v2 的 Push 消费 ADR-002 定义的内部 Event 状态通知，不直接耦合 Persistence 写事务；外部 Push 仅连接期间 best effort，断线重连后重新取得 Snapshot。E1–E7 服务端已合并，各批独立审查 PASS；Owner 整批验收与 CA-OPEN-15 关闭待真实客户端端到端。
+- **v2 服务端（已实现并验收）**：`soul.ws.v2`，Hybrid = 权威初始 Snapshot + 已提交 Event 状态 Push + Pull。v2 的 Push 消费 ADR-002 定义的内部 Event 状态通知，不直接耦合 Persistence 写事务；外部 Push 仅连接期间 best effort，断线重连后重新取得 Snapshot。E1–E7 服务端已合并，各批独立审查 PASS；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端。
 - **内部通知（CA-OPEN-01 P2 E1–E6b）**：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界与容量告警已合并；独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。
 - **未完成（P2 整阶段）**：真实 v2 客户端与迁移、SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收；CA-OPEN-15 仍 OPEN。
 
