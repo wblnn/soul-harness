@@ -385,7 +385,21 @@ Studio 最小页面、CLI 健康检查、单实例锁。
 
 通过标准：外部事件能进入 Daemon 并关联正确 Persona；WebSocket v2 能在权威 Snapshot 之后推送已提交 Event 状态，并支持断线重连后的 Snapshot 校准；不可信来源拿不到权限。
 
-**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准。内部通知机制（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查，代码合并于 PR #33–#39；Owner 整批验收已签署（2026-12-05，PASS；保留项见 [`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md) §5）。WS v2 外部协议、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与生产订阅注册仍未实现。当前 `soul.ws.v1` 仍只有 status-only Snapshot/Pull；不得把内部通知独立审查 PASS 写成 P2 完成、v2 已交付或外部 Push 已实现。
+**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准。内部通知机制（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查，代码合并于 PR #33–#39；Owner 整批验收已签署（2026-12-05，PASS；保留项见 [`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md) §5）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS，Owner 整批验收已签署（2026-12-10，PASS；[验收记录](reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md)）；**CA-OPEN-15 仍 OPEN**，关闭待真实客户端端到端。SH-010 E0 已启动：CA-OPEN-16 已确认，设计见 [`docs/P2-SH010-ADAPTER-PLAN.md`](P2-SH010-ADAPTER-PLAN.md)；尚无 SH-010 实现。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收仍未完成。不得把内部通知或 v2 服务端验收写成 P2 整阶段完成。
+
+
+### CA-OPEN-16 — Adapter 身份与入站传输（已确认决议）
+
+**【已确认决议】** Owner 于 2026-12-10 确认 A 框架：
+
+- 入站采用 HTTP `POST /v1/stimuli`，只监听 loopback；E1 不引入 Adapter IPC。
+- 每个 Adapter 使用独立 capability token；管理 Bearer 与 Adapter capability 完全隔离。
+- Adapter Registry 是唯一授权源，校验 `adapterId` / `source` / `personaId` scope。
+- 外部只能提交 `soul.stimulus.input.v1`；顶层封闭，出现 `receivedAt` 判 `schema_invalid`。
+- `receivedAt` 只由 Ingress 生成；归一化 `soul.stimulus.v1` 供 Runtime 消费。
+- Daemon 只做传输与授权，不承载认知；事件进入现有进程内 Ingress。
+
+完整设计、分批与测试矩阵见 [`docs/P2-SH010-ADAPTER-PLAN.md`](P2-SH010-ADAPTER-PLAN.md)。该决议不授权代码实现，也不改变 SH-009 的冻结结论；CA-OPEN-16 之外的新信任模型须重新上报。
 
 ### P3 记忆网络
 
