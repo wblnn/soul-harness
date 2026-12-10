@@ -60,6 +60,7 @@ export {
 export {
   createRepositories,
   createCheckpointRepository,
+  createAdapterRegistryRepository,
   createNotificationRepository,
   createNotificationReadRepository,
   createRetentionRepository,
@@ -78,8 +79,12 @@ export {
   MAX_LIST_LIMIT,
 } from './repositories/index.js';
 export type {
+  AdapterRegistryRecord,
+  AdapterRegistryRepository,
+  AdapterRegistryStatus,
   CheckpointLoadResult,
   CheckpointRepository,
+  InsertAdapterRegistryInput,
   ClaimNextTaskInput,
   CloseSessionInput,
   CommitP1EventInput,
@@ -138,6 +143,8 @@ export type {
   NotificationSubscriberStateValue,
   OperationAuthorization,
   ResyncSubscriberInput,
+  RevokeAdapterRegistryInput,
+  RotateAdapterRegistryInput,
   ResyncSubscriberResult,
   SkipDlqInput,
   SkipDlqResult,
