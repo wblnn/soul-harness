@@ -624,16 +624,18 @@ daemon 只依赖 runtime 的 Ingress 公共接口
 2. **Registry 存储**：使用 SQLite 持久化（migration 0005）；生产 Registry 由 Daemon 拥有，经 Persistence Repository 访问，不建立 `daemon → adapter-sdk` 依赖，Registry wire 类型不入 Contracts。
 5. **scope 非空**：`sources` 与 `personaIds` 必须显式非空，禁止 `*` 通配；每项使用受控标识符。
 
-### 12.2 仍待 Owner 决定
+### 12.2 已裁决（Owner 委托审查方，2026-12-10）
 
-以下未决定前，对应实现不得启动：
+以下六项已裁决，后续实现不得自行重开：
 
-3. 限流阈值（每秒/突发）、是否按 source 细分。
-4. 请求体上限是否从 64 KiB 提高，以及逐 Adapter 配额。
-6. 管理 API 的 adapters 路由是否纳入 E2b，还是先用 CLI 管理。
-7. Origin 是否允许非浏览器 Adapter 完全省略（本设计建议允许）。
-8. 审计保留期、审计失败告警方式。
-9. 是否允许 capability 绑定多个 `adapterId`（本设计建议不允许）。
+3. **限流**：`/v1/stimuli` 按 Adapter 10 次/秒、突发 20；与管理 API 分桶。
+4. **请求体上限**：`/v1/stimuli` 使用现有 64 KiB；超过返回 413。
+6. **管理路由**：adapters 的注册/轮换/吊销纳入 E2b，使用管理 Bearer，不使用 Adapter capability。
+7. **Origin**：允许非浏览器 Adapter 省略 Origin；存在时必须命中本地 allowlist。
+8. **审计**：`adapter_registry_issued` / `rotated` / `revoked` 只记元数据，默认保留 30 天；审计写失败只 warn，不伪报成功、不回滚已提交。
+9. **单一适配器**：一个 capability 只绑定一个 `adapterId`；不支持多绑定。
+
+至此 §12 的 1–9 项均已裁决。E3 的 `/v1/stimuli` 实现仍独立分批。
 
 ---
 

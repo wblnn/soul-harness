@@ -36,7 +36,7 @@ describe('checksum verification', () => {
     const store = openStore({ file: dbPathIn(dir) });
     stores.push(store);
 
-    expect(migrate(store, { dir: migrationsDir }).applied).toStrictEqual([1, 2, 3, 4, 5]);
+    expect(migrate(store, { dir: migrationsDir }).applied).toStrictEqual([1, 2, 3, 4, 5, 6]);
 
     // Tamper with the already-applied file.
     appendFileSync(join(migrationsDir, '0001_init_core.sql'), '\n-- tampered\n', 'utf8');
@@ -56,6 +56,6 @@ describe('checksum verification', () => {
       .get() as {
       n: number;
     };
-    expect(count.n).toBe(5);
+    expect(count.n).toBe(6);
   });
 });
