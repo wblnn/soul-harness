@@ -417,8 +417,22 @@ describe('notification configuration', () => {
 describe('adapter registry configuration', () => {
   it('uses the 24h rotation overlap fallback and freezes the group', () => {
     const config = loadConfig({ [CONFIG_ENV_VARS.dataDir]: 'x', ...policyEnv() });
-    expect(config.adapters).toStrictEqual({ rotationOverlapMs: 86_400_000 });
+    expect(config.adapters).toStrictEqual({
+      rotationOverlapMs: 86_400_000,
+      stimulusRatePerSecond: 10,
+      stimulusRateBurst: 20,
+    });
     expect(Object.isFrozen(config.adapters)).toBe(true);
+  });
+
+  it('accepts configurable per-capability stimulus limits', () => {
+    const config = loadConfig({
+      [CONFIG_ENV_VARS.dataDir]: 'x',
+      ...policyEnv(),
+      [CONFIG_ENV_VARS.adapterStimulusRatePerSecond]: '1',
+      [CONFIG_ENV_VARS.adapterStimulusRateBurst]: '1',
+    });
+    expect(config.adapters).toMatchObject({ stimulusRatePerSecond: 1, stimulusRateBurst: 1 });
   });
 
   it('accepts a zero or in-range overlap and rejects out-of-range values', () => {

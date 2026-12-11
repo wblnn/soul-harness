@@ -57,6 +57,8 @@ export const CONFIG_ENV_VARS = {
   notificationV2DisconnectGraceMs: 'SOUL_NOTIFICATION_V2_DISCONNECT_GRACE_MS',
   notificationV2MembershipSweepMs: 'SOUL_NOTIFICATION_V2_MEMBERSHIP_SWEEP_MS',
   adapterRotationOverlapMs: 'SOUL_ADAPTER_ROTATION_OVERLAP_MS',
+  adapterStimulusRatePerSecond: 'SOUL_ADAPTER_STIMULUS_RATE_PER_SECOND',
+  adapterStimulusRateBurst: 'SOUL_ADAPTER_STIMULUS_RATE_BURST',
 } as const;
 
 export const CONFIG_LIMITS = {
@@ -95,6 +97,8 @@ export const CONFIG_LIMITS = {
   notificationV2DisconnectGraceMs: { min: 1, max: 600_000, fallback: 30_000 },
   notificationV2MembershipSweepMs: { min: 100, max: 86_400_000, fallback: 60_000 },
   adapterRotationOverlapMs: { min: 0, max: 86_400_000, fallback: 86_400_000 },
+  adapterStimulusRatePerSecond: { min: 1, max: 1_000, fallback: 10 },
+  adapterStimulusRateBurst: { min: 1, max: 1_000, fallback: 20 },
 } as const;
 
 /**
@@ -149,6 +153,10 @@ export interface NotificationProjectionConfig {
 export interface AdapterConfig {
   /** Maximum time an old capability stays valid after rotation. */
   readonly rotationOverlapMs: number;
+  /** Per-capability stimulus refill rate. */
+  readonly stimulusRatePerSecond: number;
+  /** Per-capability stimulus burst capacity. */
+  readonly stimulusRateBurst: number;
 }
 
 export interface NotificationV2Config {
@@ -353,6 +361,16 @@ export function loadConfig(
       env,
       CONFIG_ENV_VARS.adapterRotationOverlapMs,
       CONFIG_LIMITS.adapterRotationOverlapMs,
+    ),
+    stimulusRatePerSecond: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.adapterStimulusRatePerSecond,
+      CONFIG_LIMITS.adapterStimulusRatePerSecond,
+    ),
+    stimulusRateBurst: readOptionalInt(
+      env,
+      CONFIG_ENV_VARS.adapterStimulusRateBurst,
+      CONFIG_LIMITS.adapterStimulusRateBurst,
     ),
   });
 

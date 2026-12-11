@@ -41,6 +41,7 @@ import {
   registerAdapterManagementRoutes,
   type AdapterManagementServices,
 } from './routes/adapter-management.js';
+import { registerStimulusRoutes, type StimulusServices } from './routes/stimuli.js';
 
 export type LocalApiState = 'assembled' | 'running' | 'draining' | 'stopped' | 'failed';
 
@@ -68,6 +69,8 @@ export interface LocalApiServerOptions {
   readonly management?: NotificationManagementServices;
   /** E2b adapter management routes; omitted in v1-only tests. */
   readonly adapters?: AdapterManagementServices;
+  /** E3 external stimulus transport; omitted in v1-only tests. */
+  readonly stimuli?: StimulusServices;
 }
 
 interface ServerRuntime {
@@ -157,6 +160,9 @@ function createApp(options: LocalApiServerOptions, getState: () => LocalApiState
   if (options.adapters !== undefined) {
     registerAdapterManagementRoutes(app, options.adapters);
   }
+  if (options.stimuli !== undefined) {
+    registerStimulusRoutes(app, options.stimuli);
+  }
 
   app.addHook('onRequest', async (request, reply) => {
     // Upgrade validation and reservation happen in the websocket transport's
@@ -184,7 +190,11 @@ function createApp(options: LocalApiServerOptions, getState: () => LocalApiState
       if (getState() === 'draining') {
         throw new ApiError('unavailable');
       }
-      assertBearer(request.headers.authorization, options.token);
+      // `/v1/stimuli` uses its own per-adapter capability verifier; management
+      // Bearer must not be accepted there.
+      if (path !== '/v1/stimuli') {
+        assertBearer(request.headers.authorization, options.token);
+      }
     }
   });
 
