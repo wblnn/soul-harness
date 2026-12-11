@@ -64,6 +64,7 @@ import type { Logger } from './logger.js';
 import { loadOrCreateApiToken, type ApiTokenVerifier } from './api/token.js';
 import { createDaemonApiFacade } from './api/daemon-api.js';
 import { createLocalApiServer, type LocalApiServer } from './api/server.js';
+import { createAdapterAdminService, createAdapterRegistryService } from './adapters/index.js';
 import { convergeWsGrace, type WsGraceConvergence } from './ws-grace.js';
 import type { Readiness } from './api/wire.js';
 import {
@@ -1012,6 +1013,17 @@ export class SoulDaemon {
           'notification components are missing before v2 wiring',
         );
       }
+      const adapterRegistry = createAdapterRegistryService({
+        repository: repositories.adapterRegistry,
+        rotationOverlapMs: this.#config.adapters.rotationOverlapMs,
+        now,
+      });
+      const adapterAdmin = createAdapterAdminService({
+        registry: adapterRegistry,
+        audits: repositories.adapterAudits,
+        logger: this.#logger,
+        now,
+      });
       this.#api = createLocalApiServer({
         api,
         token,
@@ -1022,6 +1034,7 @@ export class SoulDaemon {
           reads: notifications.reads,
           now,
         },
+        adapters: { admin: adapterAdmin },
         v2: {
           api,
           now,

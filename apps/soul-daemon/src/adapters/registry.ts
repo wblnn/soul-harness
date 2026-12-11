@@ -52,6 +52,12 @@ export interface IssueAdapterInput {
   readonly adapterId: AdapterId;
   readonly sources: readonly SourceId[];
   readonly personaIds: readonly PersonaId[];
+  /** Optional, must be after now and no later than now + 30d. */
+  readonly expiresAt?: number;
+}
+
+export interface RotateAdapterOptions {
+  readonly expiresAt?: number;
 }
 
 export interface IssuedAdapter {
@@ -72,7 +78,7 @@ export interface AdapterScope {
 
 export interface AdapterRegistryService {
   issue(input: IssueAdapterInput): IssuedAdapter;
-  rotate(adapterId: AdapterId): IssuedAdapter;
+  rotate(adapterId: AdapterId, options?: RotateAdapterOptions): IssuedAdapter;
   revoke(adapterId: AdapterId): AdapterRegistryRecord;
   authenticate(capability: string): AdapterAuthentication;
   authorize(entry: AdapterRegistryRecord, scope: AdapterScope): void;
@@ -164,10 +170,22 @@ export function createAdapterRegistryService(
     return value;
   }
 
+  function expiryAt(at: number, requested: number | undefined): number {
+    if (requested === undefined) return at + ADAPTER_CAPABILITY_TTL_MS;
+    if (!Number.isSafeInteger(requested) || requested <= at) {
+      throw new AdapterAuthorizationError('invalid_input', 'expiresAt must be after now');
+    }
+    if (requested > at + ADAPTER_CAPABILITY_TTL_MS) {
+      throw new AdapterAuthorizationError('invalid_input', 'expiresAt must not exceed 30 days');
+    }
+    return requested;
+  }
+
   function issue(input: IssueAdapterInput): IssuedAdapter {
     assertScopeInput(input);
     const issued = issueAdapterCapability(random === undefined ? {} : { randomBytes: random });
     const at = now();
+    const expiresAt = expiryAt(at, input.expiresAt);
     try {
       const entry = options.repository.insert({
         adapterId: input.adapterId,
@@ -176,7 +194,7 @@ export function createAdapterRegistryService(
         capabilityId: issued.capabilityId,
         capabilityHash: issued.digest,
         createdAt: at,
-        expiresAt: at + ADAPTER_CAPABILITY_TTL_MS,
+        expiresAt,
       });
       return { entry, capability: issued.token };
     } catch (error) {
@@ -184,7 +202,7 @@ export function createAdapterRegistryService(
     }
   }
 
-  function rotate(adapterId: AdapterId): IssuedAdapter {
+  function rotate(adapterId: AdapterId, rotateOptions: RotateAdapterOptions = {}): IssuedAdapter {
     if (!isAdapterId(adapterId)) {
       throw new AdapterAuthorizationError('invalid_input', 'adapterId is invalid');
     }
@@ -195,6 +213,7 @@ export function createAdapterRegistryService(
     }
     const issued = issueAdapterCapability(random === undefined ? {} : { randomBytes: random });
     const at = now();
+    const expiresAt = expiryAt(at, rotateOptions.expiresAt);
     const retention = Math.min(maxOverlap, Math.max(0, current.expiresAt - at));
     const previousExpiresAt = retention > 0 ? at + retention : null;
     try {
@@ -203,7 +222,7 @@ export function createAdapterRegistryService(
         capabilityId: issued.capabilityId,
         capabilityHash: issued.digest,
         rotatedAt: at,
-        expiresAt: at + ADAPTER_CAPABILITY_TTL_MS,
+        expiresAt,
         previousCapabilityId: previousExpiresAt === null ? null : current.capabilityId,
         previousCapabilityHash: previousExpiresAt === null ? null : current.capabilityHash,
         previousExpiresAt,

@@ -9,6 +9,7 @@
 import type { Store } from '../db/store.js';
 import { createCheckpointRepository } from './checkpoint.js';
 import { createAdapterRegistryRepository } from './adapter-registry.js';
+import { createAdapterAuditRepository } from './adapter-audit.js';
 import { createEventRepository } from './events.js';
 import type { EventNotificationOptions } from './event-status-notifications.js';
 export type { EventNotificationOptions } from './event-status-notifications.js';
@@ -25,6 +26,13 @@ import { createTaskRepository } from './tasks.js';
 
 export { createCheckpointRepository } from './checkpoint.js';
 export { createAdapterRegistryRepository } from './adapter-registry.js';
+export { createAdapterAuditRepository } from './adapter-audit.js';
+export type {
+  AdapterAuditAction,
+  AdapterAuditRecord,
+  AdapterAuditRepository,
+  InsertAdapterAuditInput,
+} from './adapter-audit.js';
 export type {
   AdapterRegistryRecord,
   AdapterRegistryRepository,
@@ -166,6 +174,7 @@ export function createRepositories(
 ) {
   return {
     adapterRegistry: createAdapterRegistryRepository(store),
+    adapterAudits: createAdapterAuditRepository(store),
     personas: createPersonaRepository(store),
     sessions: createSessionRepository(store),
     events: createEventRepository(store, eventNotificationOptions),

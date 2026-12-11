@@ -37,6 +37,10 @@ import {
   registerNotificationManagementRoutes,
   type NotificationManagementServices,
 } from './routes/notification-management.js';
+import {
+  registerAdapterManagementRoutes,
+  type AdapterManagementServices,
+} from './routes/adapter-management.js';
 
 export type LocalApiState = 'assembled' | 'running' | 'draining' | 'stopped' | 'failed';
 
@@ -62,6 +66,8 @@ export interface LocalApiServerOptions {
   readonly v2?: WsV2Services;
   /** E6 management routes; omitted in v1-only tests. */
   readonly management?: NotificationManagementServices;
+  /** E2b adapter management routes; omitted in v1-only tests. */
+  readonly adapters?: AdapterManagementServices;
 }
 
 interface ServerRuntime {
@@ -147,6 +153,9 @@ function createApp(options: LocalApiServerOptions, getState: () => LocalApiState
   });
   if (options.management !== undefined) {
     registerNotificationManagementRoutes(app, options.management);
+  }
+  if (options.adapters !== undefined) {
+    registerAdapterManagementRoutes(app, options.adapters);
   }
 
   app.addHook('onRequest', async (request, reply) => {
