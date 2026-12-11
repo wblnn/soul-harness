@@ -42,6 +42,19 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@24.19.2)
 
+  apps/soul-cli:
+    dependencies:
+      '@soul-harness/adapter-sdk':
+        specifier: workspace:*
+        version: link:../../packages/adapter-sdk
+      '@soul-harness/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+
   apps/soul-daemon:
     dependencies:
       '@fastify/websocket':
