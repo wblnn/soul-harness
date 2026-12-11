@@ -65,6 +65,7 @@ import { loadOrCreateApiToken, type ApiTokenVerifier } from './api/token.js';
 import { createDaemonApiFacade } from './api/daemon-api.js';
 import { createLocalApiServer, type LocalApiServer } from './api/server.js';
 import { createAdapterAdminService, createAdapterRegistryService } from './adapters/index.js';
+import { createAdapterRateLimiter } from './adapters/rate-limit.js';
 import { convergeWsGrace, type WsGraceConvergence } from './ws-grace.js';
 import type { Readiness } from './api/wire.js';
 import {
@@ -1024,6 +1025,14 @@ export class SoulDaemon {
         logger: this.#logger,
         now,
       });
+      const ingress = this.#ingress;
+      if (ingress === null) {
+        throw new DaemonError('http_api_start_failed', 'ingress is missing before stimulus wiring');
+      }
+      const stimulusRateLimiter = createAdapterRateLimiter({
+        refillPerSecond: this.#config.adapters.stimulusRatePerSecond,
+        burst: this.#config.adapters.stimulusRateBurst,
+      });
       this.#api = createLocalApiServer({
         api,
         token,
@@ -1035,6 +1044,13 @@ export class SoulDaemon {
           now,
         },
         adapters: { admin: adapterAdmin },
+        stimuli: {
+          registry: adapterRegistry,
+          ingress,
+          rateLimiter: stimulusRateLimiter,
+          logger: this.#logger,
+          now,
+        },
         v2: {
           api,
           now,
