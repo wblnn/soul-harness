@@ -73,6 +73,9 @@ importers:
         specifier: 5.12.8
         version: 5.12.8
     devDependencies:
+      '@soul-harness/adapter-sdk':
+        specifier: workspace:*
+        version: link:../../packages/adapter-sdk
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
