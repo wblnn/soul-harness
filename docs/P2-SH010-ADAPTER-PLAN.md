@@ -1,4 +1,4 @@
-﻿# P2 SH-010 — Adapter SDK / 事件接入设计（E0）
+# P2 SH-010 — Adapter SDK / 事件接入设计（E0）
 
 > **不是实施授权。** 本文只冻结 SH-010 的设计边界、分批与验收口径，不授权修改代码、Contracts、Migration、Runtime、Daemon、ADR 或任何其他架构文档。本文不表示 SH-010 已实现或已验收。
 
@@ -654,7 +654,24 @@ daemon 只依赖 runtime 的 Ingress 公共接口
 
 ## 14. 状态
 
-- 本文是 E0 设计，不是实施授权。
-- CA-OPEN-16 已确认；SH-010 仍未实现、未验收。
-- E1–E6 只是计划；完成度和验收状态以各批记录为准。
+- 本文是 E0 设计；CA-OPEN-16 已确认。
+- E1–E5 的代码已合并 PR #58–#64（#60 为 ADR 文档）；E6 的故障/安全测试与验收记录随本 PR 提交。
+- 各批独立审查结论为 PASS；**Owner 整批验收待签署**。
+- 不声称 SH-010 已验收，也不声称 CA-OPEN-16 已关闭。
 - 出站回应投递不在本文范围，归 CA-OPEN-14。
+- P3 内容（MEM-WEAVER / MEM-CONSOLIDATION）未据此实现。
+
+### 14.1 测试矩阵状态
+
+| 区间 | 代表覆盖 | 状态 |
+|---|---|---|
+| SDK 输入/nonce | 封闭 input、receivedAt 拒、nonce 复用 | 已覆盖（`packages/adapter-sdk/test/`） |
+| Registry/capability | 签发/轮换/吊销、TTL、scope、常量时间摘要 | 已覆盖（persistence + daemon tests） |
+| 管理路由/审计 | Bearer、actor/reason、审计元数据/失败不伪报 | 已覆盖（daemon tests） |
+| Stimulus 路由 | 202/200/400/403/404/413/429/503、去重、限流隔离 | 已覆盖（`apps/soul-daemon/test/stimuli*.test.ts`） |
+| CLI | 环境/文件 capability、退出码、真实进程仅 HTTP | 已覆盖（soul-cli tests + daemon CLI process test） |
+| Mock/E2E | 去重、scope、限流、审计、金丝雀 | 已覆盖（E5/E6 tests） |
+| 金丝雀全量 | DB/日志/错误体/Archive 未创建/TTL buffer | 已覆盖（E6 `stimuli-faults`） |
+| Owner 验收 | 整批签署 | **待签署** |
+
+矩阵的“已覆盖”只表示测试已实现；不等于 Owner 已验收。
