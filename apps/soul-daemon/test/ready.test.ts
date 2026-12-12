@@ -75,7 +75,8 @@ describe('READY assembly', () => {
     expect(report.capabilities).toBe(daemon.status.capabilities);
     expect(report.components.scheduler.dispatchesTasks).toBe(false);
     expect(report.components.scheduler.handlerKinds).toBe(0);
-    expect(report.components.eventBus.acceptsInput).toBe(false);
+    expect(report.components.eventBus.acceptsInput).toBe(true);
+    expect(report.components.eventBus.transport).toBe('adapter_http');
     expect(readTask(dir, 1)).toMatchObject({
       state: 'queued',
       attempt: 0,

@@ -73,7 +73,7 @@ const status: StatusView = {
   },
   components: {
     personaLifecycle: { assembled: true, autoStarted: false },
-    eventBus: { assembled: true, initialized: true, transport: 'none', acceptsInput: false },
+    eventBus: { assembled: true, initialized: true, transport: 'adapter_http', acceptsInput: true },
     scheduler: {
       assembled: true,
       started: true,
@@ -92,7 +92,7 @@ const status: StatusView = {
     personaLifecycle: 'assembled',
     runtimeRecovery: 'assembled',
     eventBus: 'assembled_no_transport',
-    eventIngress: 'unavailable_no_transport',
+    eventIngress: 'available_adapter_http',
     scheduler: 'running',
     taskDispatch: 'unavailable_no_handlers',
     httpApi: 'available',

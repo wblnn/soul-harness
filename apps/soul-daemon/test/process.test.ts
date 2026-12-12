@@ -779,7 +779,7 @@ describe('real process lifecycle', { timeout: TEST_TIMEOUT }, () => {
           (record) =>
             record['event'] === 'daemon_running' &&
             record['taskDispatch'] === 'unavailable_no_handlers' &&
-            record['eventIngress'] === 'unavailable_no_transport',
+            record['eventBus'] === 'assembled_no_transport',
         ),
       ).toBe(true);
       expect(spawned.records.some((record) => record['event'] === 'scheduler_stopped')).toBe(true);

@@ -133,5 +133,23 @@ describe('runtime surface', () => {
       expect(surface.capabilities.healthEndpoint).toBe(capability);
       expect(surface.components.scheduler.dispatchesTasks).toBe(false);
     }
+
+    // Only the live API surface has the capability-gated adapter route.
+    expect(API_RUNNING_SURFACE.components.eventBus.transport).toBe('adapter_http');
+    expect(API_RUNNING_SURFACE.components.eventBus.acceptsInput).toBe(true);
+    expect(API_RUNNING_SURFACE.capabilities.eventBus).toBe('assembled_no_transport');
+    expect(API_RUNNING_SURFACE.capabilities.eventIngress).toBe('available_adapter_http');
+
+    for (const surface of [
+      API_ASSEMBLED_SURFACE,
+      API_DRAINING_SURFACE,
+      API_STOPPED_SURFACE,
+      API_FAILED_SURFACE,
+    ]) {
+      expect(surface.components.eventBus.transport).toBe('none');
+      expect(surface.components.eventBus.acceptsInput).toBe(false);
+      expect(surface.capabilities.eventBus).toBe('assembled_no_transport');
+      expect(surface.capabilities.eventIngress).toBe('unavailable_no_transport');
+    }
   });
 });

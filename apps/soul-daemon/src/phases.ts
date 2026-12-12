@@ -95,7 +95,7 @@ export const STARTUP_STEPS: readonly LifecycleStep[] = [
     id: 'event_bus',
     phase: 'READY',
     status: 'implemented',
-    note: 'in-process ingress only; no transport and no external input',
+    note: 'in-process ingress; adapter HTTP route when the API is running',
   },
   {
     id: 'scheduler',
@@ -160,8 +160,9 @@ export interface PersonaLifecycleSurface {
 export interface EventBusSurface {
   readonly assembled: boolean;
   readonly initialized: boolean;
-  readonly transport: 'none';
-  readonly acceptsInput: false;
+  /** `adapter_http` means the capability-gated HTTP route is live. */
+  readonly transport: 'none' | 'adapter_http';
+  readonly acceptsInput: boolean;
 }
 
 export interface SchedulerSurface {
@@ -202,8 +203,9 @@ export interface RuntimeCapabilitySurface {
   readonly structuredLogging: true;
   readonly personaLifecycle: 'not_implemented' | 'assembled';
   readonly runtimeRecovery: 'not_implemented' | 'assembled';
+  /** The bus itself has no direct transport; `eventIngress` describes the adapter route. */
   readonly eventBus: 'not_implemented' | 'assembled_no_transport';
-  readonly eventIngress: 'not_implemented' | 'unavailable_no_transport';
+  readonly eventIngress: 'not_implemented' | 'unavailable_no_transport' | 'available_adapter_http';
   readonly scheduler: 'not_implemented' | 'running';
   readonly taskDispatch: 'not_implemented' | 'unavailable_no_handlers';
   readonly httpApi: HttpApiCapability;
@@ -342,14 +344,23 @@ function withApiSurface(
   component: HttpApiComponentState,
   capability: HttpApiCapability,
 ): DaemonRuntimeSurface {
+  const running = component === 'running';
   return freezeSurface(
     {
       ...READY_TARGET_SURFACE.components,
+      eventBus: running
+        ? {
+            ...READY_TARGET_SURFACE.components.eventBus,
+            transport: 'adapter_http',
+            acceptsInput: true,
+          }
+        : READY_TARGET_SURFACE.components.eventBus,
       httpApi: component,
       healthEndpoint: component,
     },
     {
       ...READY_TARGET_SURFACE.capabilities,
+      eventIngress: running ? 'available_adapter_http' : 'unavailable_no_transport',
       httpApi: capability,
       healthEndpoint: capability,
     },
@@ -357,6 +368,7 @@ function withApiSurface(
 }
 
 export const API_ASSEMBLED_SURFACE = withApiSurface('assembled', 'unavailable');
+// Only this surface is live: the adapter route requires a per-adapter capability.
 export const API_RUNNING_SURFACE = withApiSurface('running', 'available');
 export const API_DRAINING_SURFACE = withApiSurface('draining', 'draining');
 export const API_STOPPED_SURFACE = withApiSurface('stopped', 'unavailable');
