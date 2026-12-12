@@ -1,7 +1,7 @@
 # DATA-MODEL — 数据模型与存储规则
 
 - **地位**：数据库 schema 与迁移规则的权威描述。任何表结构变更必须先改本文件，再写 migration。
-- **状态**：设计中。以下 DDL 为**逻辑草案**，未在任何数据库执行过。
+- **状态**：P1 六表、`adapter_registry`（0005）与 `adapter_registry_audits`（0006）已实现并经过 migration 校验；P3–P8 表仍是逻辑草案，未执行。
 - **上位决策**：`ADR-001`（SQLite WAL / 单写入 / 首期单库 / 不用 Drizzle）
 
 ---
@@ -29,7 +29,7 @@
 | 类别 | `persona_id` | 本文件中的表 |
 |---|---|---|
 | 人格数据表 | **必须 `NOT NULL`** | `sessions` / `events` / `tasks` / `runtime_state` / `memory_nodes` / `memory_fragments` / `memory_edges` / `thought_threads` / `dream_sessions` / `action_records` / `archive_records` / `archive_decisions` / `archive_conflict_records` / `erasure_tombstones` |
-| 全局系统表 | **不带** | `schema_migrations`（`personas` 以自身 `id` 为主键） |
+| 全局系统表 | **不带** | `schema_migrations`、`adapter_registry`、`adapter_registry_audits`（`personas` 以自身 `id` 为主键） |
 | 派生索引 / 易失缓存 | 可带可不带；**不带时必须限定单一人格** | `memory_fts`（不带，经 `node_id` 限定，可重建）/ `activation_states`（带 `persona_id`，可重建） |
 
 ## 2. 权威关系
@@ -341,6 +341,42 @@ CREATE TABLE schema_migrations (
 
 **终态**：`expired` 与 `rejected` 是终态，**不可再回到 `accepted`**。
 `failed` **不是终态**，它只是 `archive_state` 的一个取值。
+
+### 3.6 SH-010 Adapter Registry（0005 / 0006）
+
+P1 六表之外，SH-010 增加两张**全局系统表**（均不带 `persona_id`）：
+
+**`adapter_registry`（`0005_adapter_registry.sql`）**
+
+| 列 | 约束 / 语义 |
+|---|---|
+| `adapter_id` | PK；受控 Adapter ID |
+| `status` | `active` / `revoked` |
+| `sources_json` | 非空 JSON 数组；Registry 再次校验受控 `source` |
+| `persona_ids_json` | 非空 JSON 数组；Registry 再次校验受控 `personaId` |
+| `capability_id` | UNIQUE；非明文 capability 标识 |
+| `capability_hash` | UNIQUE；只存不可逆摘要，**不存 capability 明文** |
+| `created_at` / `expires_at` | `expires_at > created_at`；服务层强制 30 天 TTL |
+| `rotated_at` / `revoked_at` | 轮换 / 吊销时间 |
+| `version` | 记录版本，至少 1 |
+| `previous_capability_id` / `previous_capability_hash` / `previous_expires_at` | 轮换重叠旧证；三者同为 NULL 或同时存在，旧证 ≤24h |
+
+索引：`ux_adapter_registry_previous_capability`、`ix_adapter_registry_status`。
+
+**`adapter_registry_audits`（`0006_adapter_registry_audit.sql`）**
+
+| 列 | 约束 / 语义 |
+|---|---|
+| `id` | 自增主键 |
+| `adapter_id` | 被操作的 Adapter |
+| `action` | `issued` / `rotated` / `revoked` |
+| `actor` / `reason` | 管理操作者与固定原因 |
+| `operation_id` | 可选幂等标识 |
+| `happened_at` | Unix 毫秒 |
+
+索引：`ix_adapter_registry_audits_happened_at`。仓库在同一事务内裁剪 30 天前记录；审计不存 capability 明文、摘要或请求正文。
+
+这两张表支撑 `POST /v1/stimuli` 的 capability 鉴权与 Registry scope 校验，不改变 `events` 的去重键。
 
 ## 4. 二期表（P3–P5：记忆网络与思维）
 
@@ -761,6 +797,18 @@ CREATE UNIQUE INDEX ux_conflict_delivery
 
 ## 7. 一致性协议
 
+**外部 Stimulus 接入（SH-010）：**
+
+```
+Adapter（per-adapter capability）
+    → POST /v1/stimuli（loopback；64 KiB；Host/Origin；per-capability 限流）
+    → Adapter Registry：capability 验证 + adapterId / source / personaId scope
+    → Ingress：封闭 input 校验、receivedAt 生成、去重、单事务提交
+    → events（P1 信封；正文只进 TTL 缓冲）
+```
+
+管理 Bearer 不用于该路由；`receivedAt` 只由 Ingress 生成。Registry 是 scope 的唯一授权源。
+
 ```
 Read Snapshot（事务外，含 version/epoch）
     → Model Proposal（事务外，模型只提案）
@@ -776,7 +824,7 @@ Read Snapshot（事务外，含 version/epoch）
 
 **通知与外部投影边界：** 权威 Event 状态事务提交与同一可靠性边界内的内部通知记录构成一个提交边界；只有提交成功后才允许分发。外部 WebSocket v2 只是内部通知的消费者之一，不得把连接、客户端或网络背压反向塞入 Persistence 写事务。外部 Push 是连接期间 best effort，不能与内部通知的 at-least-once 混同。其他消费者可以独立订阅同一内部通知，不依赖 WebSocket。
 
-当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 服务端（E1–E7：v2 协商、Event Snapshot、外部 Push、真实 external consumer、管理 HTTP API 与按连接订阅注册）已实现，各批独立审查 PASS；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。
+当前内部通知基础设施（E1–E6b：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 服务端（E1–E7：v2 协商、Event Snapshot、外部 Push、真实 external consumer、管理 HTTP API 与按连接订阅注册）已实现，各批独立审查 PASS；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。SH-010（CA-OPEN-16）E1–E6 已实现＋F-01 状态修复；Owner 验收已签署（2026-12-11，PASS；ingress flake 由 PR #66 缓解）；**CA-OPEN-16 仍 OPEN**。RUNNING 的 `eventIngress=available_adapter_http`（status 与 `daemon_running` 日志一致）；非 RUNNING 面不可用；`eventBus` capability 仍为 `assembled_no_transport`（bus 本体无直接 transport）。P2 整阶段未完成：剩余 SH-011 Studio、SH-012 集成验收。
 
 写事务尽量短；不得在事务内调用模型、网络或文件 IO。
 高频激活**不写盘**：活跃子图在内存迭代，批量快照。

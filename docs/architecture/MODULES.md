@@ -1,7 +1,7 @@
 # MODULES — 模块边界与依赖规则
 
 - **地位**：模块职责与依赖方向的唯一权威描述。新增跨模块依赖前必须先改本文件。
-- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。验收记录见 `docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md`。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio、CLI **未实现**。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
+- **状态**：`contracts`（协议层，SH-004）、`persistence` 的 SH-006A–D 与 `apps/soul-daemon` 的生命周期装配（SH-007A）已实现。`runtime` 包内已有 ID 分配（SH-008A）、进程内 Persona 生命周期（SH-008B）、进程内 P1 Ingress（SH-008C）、P1 `recoverRuntime`（SH-008D D2）和 Scheduler（SH-008D D3）。SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。SH-008E 的 E1–E5、AUDIT-001、E6 已将四者接入 Daemon，整批仍等待最终独立验收签署。SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交，等待独立复审，整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实外部 consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，**CA-OPEN-15 仍 OPEN**。P2 整阶段未完成：剩余 SH-011 Studio、SH-012 集成验收。SH-010 Adapter SDK / 事件接入 E1–E6 已实现（PR #58–#65）＋F-01（PR #68）；各批独立审查 PASS，Owner 整批验收已签署（2026-12-11，PASS；保留项＝既有 ingress flake 已由 PR #66 缓解）；**CA-OPEN-16 仍 OPEN**。扫描 A/B、检查点装载/写出、真实任务 Handler 未实现。全部 L2 认知包、Studio **未实现**；`soul-cli` 已实现最小 adapter send。验收记录见 `docs/reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md` 与 `docs/reviews/CA-OPEN-16-SH010-ACCEPTANCE.md`。本文件仍是施工图：某一行标为已实现，只表示该批已交付的基础设施，不表示本行目标职责已经全部完成。
 - **原则**：不为目录完整而创建空类。模块目录先有 `README.md` 说明职责与当前状态，代码在对应阶段再写。
 
 ---
@@ -58,7 +58,7 @@
 | `models` | 多供应商路由、质量分层、用量与失败记录、结构化提案解析 | 不校验业务权限；不直接写库 | 未实现 |
 | `action-gateway` | 现实权限校验、幂等、执行、回执、撤销。**独立进程**，达门槛才启用 | 不解释意图；不持有主观记忆 | 未实现 |
 | `archive-writer` | 原始记录**加密**落盘（AEAD 独立密钥、HMAC 指纹密钥另置）、密文完整性校验、`expires_at` 有限期保留、按 `eventId` 幂等（**同 ID 重试不得二次 append**）、同 ID 异内容**拒绝覆盖并报冲突**；对外三个接口：**`append`（写）**、**`status`（只回 eventId/state/ref）**、**`compare`（只回 match/conflict/not_found，不回内容；仅 Ingress 去重路径可调，且不解密）**。**唯一写入者 + 独立进程 + 独立权限**，达门槛才启用 | **不向 Brain 提供任何读取接口或密钥**；`status` / `compare` 均不返回原文/密文/指纹/长度；不解释内容；不参与主观记忆 | 未实现 |
-| `adapter-sdk` | 适配器协议、可信信封（**含 `requestNonce` 格式约束**）、来源鉴别、重试与限流契约、**适配器注册表**（合法 `adapterId` / `source`） | 不含具体平台实现；不持有状态；不做正则或注册校验的具体执行 | 未实现 |
+| `adapter-sdk` | 适配器协议、可信信封（**含 `requestNonce` 格式约束**）、stimulus 校验、nonce、capability client、`./testing` mock；测试用内存 Registry 替身 | 不含具体平台实现；不持有生产 Registry 或状态；不做 Daemon 授权 | **已实现（SH-010 E1/E5，最小版本）**；主 index 不导出 testing |
 
 ## 3. 每个模块的允许依赖
 
@@ -88,15 +88,15 @@
 |---|---|---|
 | `soul-daemon` | 生命周承载、bootstrap、supervisor、HTTP/WS、健康检查 | 只做装配与传输，业务逻辑必须下沉到 packages |
 | `soul-studio` | Web UI（Overview / Personas / Events / Runtime / Settings 优先） | **只**经 Daemon API；不碰数据库文件 |
-| `soul-cli` | 初始化、诊断、导出、安全停机 | 同样经 API（或直接调用 packages 的只读接口，不得写库） |
+| `soul-cli` | 最小 `adapter send`：文件/stdin stimulus、capability env/文件、SDK send | 不读 DB、不读管理 Bearer、capability 不进 argv；错误不泄内容 |
 
 **当前代码（不改写上表的目标职责）**：
 
-- `apps/soul-daemon`（SH-007A）已实现配置、结构化日志、数据目录探测、单实例锁、API Token、打开 SQLite、Migration、Schema 校验、启停状态机与资源逆序释放。进程可以进入 `RUNNING`；SH-008E 已装配 Persona 恢复、Runtime 恢复、Event Bus、Scheduler，SH-008E 整批等待最终独立验收签署。
-- SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health、Bearer Token 与 Persona 管理接口；E5B 文档同步已提交，等待独立复审，整批尚未验收。API 是管理与状态查询接口，不属于 Adapter SDK，也不是外部 Stimulus transport。Scheduler Handler Map 为空，不派发任务；认知循环没有运行。
+- `apps/soul-daemon`（SH-007A）已实现配置、结构化日志、数据目录探测、单实例锁、API Token、打开 SQLite、Migration、Schema 校验、启停状态机与资源逆序释放。进程可以进入 `RUNNING`；SH-008E 已装配 Persona 恢复、Runtime 恢复、Event Bus、Scheduler，SH-008E 整批等待最终独立验收签署。SH-010 的 Adapter Registry、管理路由与 `POST /v1/stimuli` 已实现并验收；RUNNING 的 `eventIngress=available_adapter_http`，非 RUNNING 不可用。
+- SH-009 E1–E4、E5.P0、E5A 已实现本地 HTTP/WebSocket/Health、Bearer Token 与 Persona 管理接口；E5B 文档同步已提交，等待独立复审，整批尚未验收。管理 API 是管理与状态查询接口，不属于 Adapter SDK；外部 Stimulus 入站是另走的 `POST /v1/stimuli`，使用 per-adapter capability，不是管理 Bearer，也不是匿名开放。Scheduler Handler Map 为空，不派发任务；认知循环没有运行。
 - `CHECKPOINTING` 跳过的是 Runtime checkpoint（`runtime_state.checkpoint_json`），不是 SQLite WAL checkpoint。关闭数据库没有显式 `PRAGMA wal_checkpoint`；`DatabaseSync.close()` 可能触发 SQLite 默认自动 checkpoint。
 - SH-007B 不是下一代码批次，也不单独实施代码。它依赖 SH-008 与 SH-009 的批次验收完成之后，再验收 Daemon 的启动、就绪、关闭、资源释放与失败处理。细项通过标准不在此预先规定。
-- `soul-studio`、`soul-cli` 目录不存在。上表对它们的描述仍是目标职责。
+- `soul-studio` 目录不存在；上表对它的描述仍是目标职责。`soul-cli` 已实现最小 `adapter send`（SH-010 E4）。
 
 ## 5. 端口与传输
 
@@ -111,9 +111,9 @@
 - **v1（保留）**：`soul.ws.v1`，status-only Snapshot/Pull；不包含 Event Push，也不含 Event Snapshot。
 - **v2 服务端（已实现并验收）**：`soul.ws.v2`，Hybrid = 权威初始 Snapshot + 已提交 Event 状态 Push + Pull。v2 的 Push 消费 ADR-002 定义的内部 Event 状态通知，不直接耦合 Persistence 写事务；外部 Push 仅连接期间 best effort，断线重连后重新取得 Snapshot。E1–E7 服务端已合并，各批独立审查 PASS；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端。
 - **内部通知（CA-OPEN-01 P2 E1–E6b）**：Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界与容量告警已合并；独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。
-- **未完成（P2 整阶段）**：真实 v2 客户端与迁移、SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收；CA-OPEN-15 仍 OPEN。
+- **未完成（P2 整阶段）**：真实 v2 客户端与迁移、SH-011 Studio、SH-012 集成验收；CA-OPEN-15 仍 OPEN。SH-010 已完成并验收，CA-OPEN-16 仍 OPEN。
 
-这里没有外部 Stimulus transport，也没有 Token bootstrap、URL query Token 或 Cookie Token。未来可换 Windows 命名管道 / Unix socket，但**语义不变**。
+外部 Stimulus 入站是 loopback `POST /v1/stimuli`：**per-adapter capability** 鉴权，Registry 是 `adapterId` / `source` / `personaId` scope 的唯一授权源；管理与 Adapter capability 完全隔离，不匿名开放。没有 Token bootstrap、URL query Token 或 Cookie Token。未来可换 Windows 命名管道 / Unix socket，但**语义不变**。
 
 ## 6. 模块 README 要求
 

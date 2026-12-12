@@ -385,7 +385,7 @@ Studio 最小页面、CLI 健康检查、单实例锁。
 
 通过标准：外部事件能进入 Daemon 并关联正确 Persona；WebSocket v2 能在权威 Snapshot 之后推送已提交 Event 状态，并支持断线重连后的 Snapshot 校准；不可信来源拿不到权限。
 
-**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准。内部通知机制（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查，代码合并于 PR #33–#39；Owner 整批验收已签署（2026-12-05，PASS；保留项见 [`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md) §5）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS，Owner 整批验收已签署（2026-12-10，PASS；[验收记录](reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md)）；**CA-OPEN-15 仍 OPEN**，关闭待真实客户端端到端。SH-010 E0 已启动：CA-OPEN-16 已确认，设计见 [`docs/P2-SH010-ADAPTER-PLAN.md`](P2-SH010-ADAPTER-PLAN.md)；尚无 SH-010 实现。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收仍未完成。不得把内部通知或 v2 服务端验收写成 P2 整阶段完成。
+**当前进度：** ADR-002（内部 Event 通知）与 ADR-003（WebSocket Hybrid）已经批准。内部通知机制（Outbox 类记录、Dispatcher、Subscriber/cursor、retention、DLQ、resync、G1、projection 边界、Daemon 装配、容量告警）已实现并通过独立审查，代码合并于 PR #33–#39；Owner 整批验收已签署（2026-12-05，PASS；保留项见 [`docs/reviews/CA-OPEN-01-P2-ACCEPTANCE.md`](reviews/CA-OPEN-01-P2-ACCEPTANCE.md) §5）。WS v2 **服务端**（E1–E7）已实现，各批独立审查 PASS，Owner 整批验收已签署（2026-12-10，PASS；[验收记录](reviews/CA-OPEN-15-WSV2-ACCEPTANCE.md)）；**CA-OPEN-15 仍 OPEN**，关闭待真实客户端端到端。SH-010（CA-OPEN-16）E1–E6 已实现（PR #58–#65）＋F-01 状态修复（PR #68）；各批独立审查 PASS，Owner 整批验收已签署（2026-12-11，PASS；保留项＝既有 ingress flake 已由 PR #66 缓解；[验收记录](reviews/CA-OPEN-16-SH010-ACCEPTANCE.md)）；**CA-OPEN-16 仍 OPEN，关闭待 Owner 裁决**。RUNNING 的 `eventIngress=available_adapter_http`（status 与 `daemon_running` 日志一致）；非 RUNNING 面不可用；`eventBus` capability 仍为 `assembled_no_transport`。P2 整阶段未完成：剩余 SH-011 Studio、SH-012 集成验收。不得把内部通知、v2 服务端或 SH-010 的验收写成 P2 整阶段完成。
 
 
 ### CA-OPEN-16 — Adapter 身份与入站传输（已确认决议）
@@ -399,7 +399,7 @@ Studio 最小页面、CLI 健康检查、单实例锁。
 - `receivedAt` 只由 Ingress 生成；归一化 `soul.stimulus.v1` 供 Runtime 消费。
 - Daemon 只做传输与授权，不承载认知；事件进入现有进程内 Ingress。
 
-完整设计、分批与测试矩阵见 [`docs/P2-SH010-ADAPTER-PLAN.md`](P2-SH010-ADAPTER-PLAN.md)。该决议不授权代码实现，也不改变 SH-009 的冻结结论；CA-OPEN-16 之外的新信任模型须重新上报。
+完整设计、分批与测试矩阵见 [`docs/P2-SH010-ADAPTER-PLAN.md`](P2-SH010-ADAPTER-PLAN.md)。E1–E6 已按该决议实现（PR #58–#65），F-01 为状态修复（PR #68）；Owner 验收已签署（2026-12-11，PASS）；**CA-OPEN-16 仍 OPEN**。该决议不改变 SH-009 的冻结结论；CA-OPEN-16 之外的新信任模型须重新上报。
 
 ### P3 记忆网络
 
@@ -568,7 +568,7 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 | SH-008P | Persistence：键集分页与原子条件写 | **代码已合并**（`4185833`，审查修复 PR #3 / `18b9ffb`）。供后续分页扫描与条件更新使用。无独立审查通过记录，无批次验收记录。它不是 SH-008D，也不装配 Daemon |
 | SH-008A | Runtime 包骨架与 ID 分配器 | **代码层面已交付**（维持既有口径，不升格）：PR #1（`88b688d`）与审查修复 PR #5（`e0de5ed`，合并 `a628903`）。按 `IDENTITY-PROTOCOL.md` §3 分配六类核心 ID 与辅助 ID（`tsk` / `cnf`）；时钟与熵可注入；碰撞重试默认 8 次。大样本为每前缀 10000，另加同毫秒突发 10000。本批自己的交付范围不含事件总线、调度器、恢复扫描或 Daemon 装配；无 `runs` 表、无 `0002` 迁移。GitHub review 列表为空，无「复审通过」提交，无单独批次验收记录 |
 | SH-008B | Persona 生命周期 | **代码层面已交付**（维持既有口径，不升格）：PR #2（`f84d8c2`，PR 内含修复提交）。进程内创建、查询、start / suspend / resume / stop、按 ID 恢复、`STARTING` / `STOPPING` 归一到 `STOPPED`。版本 CAS +1，不改 epoch。人格级写入队列。状态经 persistence 写入，无裸 SQL，无新迁移。本批交付范围不含事件总线、调度器、扫描 A/B、检查点装载/写出。`normalizeCrashedPersonas` 已由 SH-008E 接入 Daemon 的 Persona Recovery。无独立审查通过记录，无单独批次验收记录 |
-| SH-008C | 进程内事件总线（P1 Ingress） | **代码已合并**：PR #4（`abe7c91`，PR 内含修复提交）。`createStimulusIngress` / `acceptStimulus`：校验信封、去重且不核对正文、会话复用、同一事务提交 P1 信封、正文只进人格级 TTL 缓冲。本批不含 Archive、HTTP 或 Scheduler。Daemon 的 `event_bus` 已由 SH-008E 装配，但 Ingress 仍无 transport。PR #4 的 GitHub review 列表为空，无「复审通过」提交，无批次验收记录 |
+| SH-008C | 进程内事件总线（P1 Ingress） | **代码已合并**：PR #4（`abe7c91`，PR 内含修复提交）。`createStimulusIngress` / `acceptStimulus`：校验信封、去重且不核对正文、会话复用、同一事务提交 P1 信封、正文只进人格级 TTL 缓冲。本批不含 Archive、HTTP 或 Scheduler。Daemon 的 `event_bus` 已由 SH-008E 装配；SH-010 后来提供 capability-gated `POST /v1/stimuli` 作为外部入站 transport。PR #4 的 GitHub review 列表为空，无「复审通过」提交，无批次验收记录 |
 | SH-008D | 任务状态机、Runtime Recovery、Scheduler、集成收尾 | **已完成并通过独立复审与整批验收。** D1.R1 与 D3.R1 已通过独立复审；D2.R1–R4 已通过最终独立代码复审；D4 `8c10f39`、D4.R1 `4f290e8` 已完成并随整批验收通过。依赖关系不变：D2 只调用 D1 的条件写；D3 通过 `claimNext` 领取；D4 做本批集成与文档收尾。SH-008E 的 E1–E5、AUDIT-001、E6 已实施/合并，但整批仍等待最终独立验收签署 |
 | SH-008D D1 | Persistence 任务条件状态机 | **代码已提交，D1.R1 已通过独立复审**：`2d9f23f`，审查修复 D1.R1 `758b5a7`。`insertQueuedTask` / `claimNext` / `completeTask` / `failTask` / `failExhaustedTask` / `recoverRunningTask` / `setTaskState` 等。`claimNext` 在领取时 `attempt+1` 并写入新 `runId`；`recoverRunningTask` 不加 `attempt`、不换 `runId`（D-RT1）。D1.R1 已随 SH-008D 整批验收通过 |
 | SH-008D D2 | P1 Runtime Recovery | **代码已提交，D2.R1–R4 已通过最终独立代码复审**：`2b0ff58`，以及 D2.R1 `9b5a55a`、D2.R2 `80a251c`、D2.R3 `ae54923`、D2.R4 `ea7afc9`。`recoverRuntime` 做有界扫描：合法 `running` 任务经 `recoverRunningTask` 收敛；活跃 `received` / `accepted` 收成 `expired` + `buffer_lost`。不扫描 A/B，不读 Archive，不恢复检查点，不领取任务。实施方的测试报告不作为独立复跑证据。已随 SH-008D 整批验收通过。SH-008E 已将其接入 Daemon 的启动恢复路径，整批等待最终验收签署 |
@@ -576,7 +576,7 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 | SH-008D D4 | 集成与文档收尾 | **已完成，独立复审与整批验收通过（D4 `8c10f39`，D4.R1 `4f290e8`）。** 把 Recovery / Scheduler 纳入 consumer-check 的编译期与构建产物运行期验证（含同 Store lease 双向互斥、stop 完成前 lease 不提前释放），并同步 PLAN、RUNTIME-LIFECYCLE 与 runtime README。Daemon 装配已由 SH-008E 的 E1–E5、AUDIT-001、E6 实施/合并；SH-008E 整批仍等待最终独立验收签署 |
 | SH-008E | Daemon 装配 | **E1–E5、AUDIT-001、E6 已实施/合并；整批等待最终独立验收签署。** Persona Recovery、Runtime Recovery、Ingress、Scheduler 已接入 `apps/soul-daemon` 的 `RECOVERING` / `READY`。Scheduler 仍使用空 Handler Map，不派发任务。它不是 SH-009，也不等于 SH-008 整批验收 |
 | SH-009 | 实现本地 API 与 WebSocket | **E1–E4、E5.P0、E5A 已分别完成并通过独立复审；E5B 文档同步已提交，等待独立复审；整批尚未验收。** 已实现本地 HTTP/WebSocket/Health、Bearer Token、Persona 管理与状态查询。管理 API 不是外部 Stimulus transport |
-| SH-010 | 实现 Adapter SDK 最小版本 | 未开始 |
+| SH-010 | 实现 Adapter SDK 最小版本 | **已实现并验收**：E1–E6 PR #58–#65＋F-01 PR #68；各批独立审查 PASS；Owner 验收已签署（2026-12-11，PASS；ingress flake 由 PR #66 缓解）。**CA-OPEN-16 仍 OPEN**；验收见 [`docs/reviews/CA-OPEN-16-SH010-ACCEPTANCE.md`](reviews/CA-OPEN-16-SH010-ACCEPTANCE.md) |
 | SH-011 | 实现 Soul Studio 最小界面 | 未开始 |
 | SH-012 | 完成第一阶段集成验收 | 未开始 |
 
@@ -631,7 +631,7 @@ Archive 被读取 · 假遗忘 · 梦境外溢 · 幻觉动作 · 会话串记�
 > "已完成（文档层面）"仅表示文档已交付，**不含任何可执行代码**。
 > "代码层面已交付"只表示该批代码已合并且沿用当时的记录，不表示独立审查通过，也不表示批次整体验收通过。
 > SH-004、SH-005、SH-006 与 SH-007A 已交付可测试的基础设施代码。SH-006D 有集成测试。SH-008P、SH-008C 的存储原语和 SH-008D D1 是后来的 persistence 提交，不改写 SH-006 的验收范围。
-> **仍然没有在 Daemon 里运行的认知循环**：不生成主观记忆、不执行扫描 A/B、不装载或写出检查点、没有真实任务 Handler。Persona Recovery、Runtime Recovery、Ingress 和 Scheduler 已由 SH-008E 装配；Scheduler Handler Map 为空，不派发任务。本地 HTTP/WebSocket/Health 已由 SH-009 实现，但只是管理与状态查询，不是外部 Stimulus transport。SH-008D 已完成并通过整批验收；SH-008E 整批仍等待最终独立验收签署，SH-009 整批仍等待最终验收。
+> **仍然没有在 Daemon 里运行的认知循环**：不生成主观记忆、不执行扫描 A/B、不装载或写出检查点、没有真实任务 Handler。Persona Recovery、Runtime Recovery、Ingress 和 Scheduler 已由 SH-008E 装配；Scheduler Handler Map 为空，不派发任务。本地 HTTP/WebSocket/Health 已由 SH-009 实现，管理路由仍是管理与状态查询；外部 Stimulus 入站由 SH-010 的 capability-gated `POST /v1/stimuli` 提供。SH-008D 已完成并通过整批验收；SH-008E 整批仍等待最终独立验收签署，SH-009 整批仍等待最终验收。
 > 原任务行「SH-007 实现独立 Daemon 生命周期」的代码部分即 SH-007A，已完成。
 > SH-007B 改为后续集成验收节点：依赖 SH-008 与 SH-009，不单独实施代码，也不阻塞二者开工。
 > SH-003.2 不新增任何连续收口任务（无 SH-003.3 及以后）；剩余问题一律记入各文档的 OPEN 项
