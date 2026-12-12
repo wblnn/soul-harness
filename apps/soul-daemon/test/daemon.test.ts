@@ -144,6 +144,7 @@ describe('startup', () => {
     const running = events(records, 'daemon_running')[0];
     expect(running?.['scheduler']).toBe('running');
     expect(running?.['taskDispatch']).toBe('unavailable_no_handlers');
+    expect(running?.['eventIngress']).toBe(report.capabilities.eventIngress);
     expect(running?.['httpApi']).toBe('available');
     expect(records.some((record) => record['event'] === 'scheduler_started')).toBe(true);
     expect(

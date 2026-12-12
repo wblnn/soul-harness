@@ -388,7 +388,10 @@ const ALLOWED_STATES: ReadonlySet<string> = new Set([
 const ENUM_VALUES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['code', ALLOWED_CODES],
   ['eventBus', new Set(['assembled_no_transport', 'not_implemented'])],
-  ['eventIngress', new Set(['not_implemented', 'unavailable_no_transport'])],
+  [
+    'eventIngress',
+    new Set(['not_implemented', 'unavailable_no_transport', 'available_adapter_http']),
+  ],
   [
     'from',
     new Set(['CREATED', 'FAILED', 'RUNNING', 'STARTING', 'STOPPED', 'STOPPING', 'SUSPENDED']),
@@ -434,7 +437,7 @@ const ENUM_VALUES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['step', ALLOWED_STEPS],
   ['taskDispatch', new Set(['not_implemented', 'unavailable_no_handlers'])],
   ['to', new Set(['CREATED', 'FAILED', 'RUNNING', 'STARTING', 'STOPPED', 'STOPPING', 'SUSPENDED'])],
-  ['transport', new Set(['none'])],
+  ['transport', new Set(['none', 'adapter_http'])],
   ['unit', new Set(['U1', 'U2', 'U3', 'U4', 'U4b', 'U5a', 'U5r', 'U6c', 'U6n', 'U6u'])],
 ]);
 

@@ -509,6 +509,7 @@ export class SoulDaemon {
         personaLifecycle: surface.capabilities.personaLifecycle,
         runtimeRecovery: surface.capabilities.runtimeRecovery,
         eventBus: surface.capabilities.eventBus,
+        eventIngress: surface.capabilities.eventIngress,
         scheduler: surface.capabilities.scheduler,
         taskDispatch: surface.capabilities.taskDispatch,
         httpApi: surface.capabilities.httpApi,
