@@ -540,7 +540,10 @@ describe('ingress — dedupe without a body comparison', () => {
     } finally {
       other.close();
     }
-  });
+    // This test opens a second connection and deliberately races a unique-index
+    // commit against a stale snapshot. Under a loaded CI runner SQLite can take
+    // more than the 5 s default; the test itself is normally ~100 ms.
+  }, 30_000);
 });
 
 describe('ingress — sessions', () => {
