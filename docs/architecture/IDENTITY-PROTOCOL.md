@@ -1,7 +1,7 @@
 # IDENTITY-PROTOCOL — 六类核心身份协议
 
 - **地位**：身份语义的唯一权威描述。与 `OVERVIEW.md` §5 的概览表冲突时，以本文为准。
-- **状态**：**协议已冻结。** 格式校验已在 SH-004（`packages/contracts`）落地。ID 分配器已在 SH-008A（`packages/runtime`）实现并通过该批测试。进程内 P1 Ingress 的代码已在 SH-008C 合并，并已由 SH-008E 装配到 Daemon；SH-008E 整批仍等待最终独立验收签署。Scheduler 已在 SH-008D D3 实现，D3.R1 已通过独立复审；SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。Daemon 已装配 Persona Recovery、Runtime Recovery、Ingress、Scheduler 与本地 HTTP/WebSocket/Health；SH-009 的相应批次已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交并等待独立复审，SH-009 整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Event status sequence、Outbox 类记录、Dispatcher、cursor、retention、DLQ、resync、projection 边界与 Daemon 装配）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 服务端 E1–E7 已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实 external consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，CA-OPEN-15 仍 OPEN。P2 整阶段未完成：SH-010 Adapter SDK / 事件接入、SH-011 Studio、SH-012 集成验收未做。Scheduler Handler Map 为空，不派发任务；认知循环尚未运行。Ingress 仍无外部 Stimulus transport；本地 HTTP API 是管理与状态查询接口，不是外部 Stimulus transport。动作身份的运行时路径未实现。§12 里没有写明进度的验收项仍然未实现。
+- **状态**：**协议已冻结。** 格式校验已在 SH-004（`packages/contracts`）落地。ID 分配器已在 SH-008A（`packages/runtime`）实现并通过该批测试。进程内 P1 Ingress 的代码已在 SH-008C 合并，并已由 SH-008E 装配到 Daemon；SH-008E 整批仍等待最终独立验收签署。Scheduler 已在 SH-008D D3 实现，D3.R1 已通过独立复审；SH-008D 已完成并通过独立复审与整批验收（D4 `8c10f39`，D4.R1 `4f290e8`）。Daemon 已装配 Persona Recovery、Runtime Recovery、Ingress、Scheduler 与本地 HTTP/WebSocket/Health；SH-009 的相应批次已实现本地 HTTP/WebSocket/Health 与 Token，E5B 文档同步已提交并等待独立复审，SH-009 整批尚未验收。CA-OPEN-01 P2 的 E1–E6b 内部通知基础设施（Event status sequence、Outbox 类记录、Dispatcher、cursor、retention、DLQ、resync、projection 边界与 Daemon 装配）已实现并通过独立审查 PASS，Owner 整批验收已签署 PASS（2026-12-05）。WS v2 服务端 E1–E7 已实现，各批独立审查 PASS：v2 协商、Event Snapshot、外部 Push、真实 external consumer、管理 HTTP API 与按连接订阅注册均已有服务端实现；Owner 整批验收已签署（2026-12-10，PASS）；仅 CA-OPEN-15 关闭延后，待真实客户端端到端，CA-OPEN-15 仍 OPEN。SH-010（CA-OPEN-16）E1–E6 已实现（PR #58–#65）＋F-01（PR #68）；各批独立审查 PASS，Owner 验收已签署（2026-12-11，PASS；ingress flake 由 PR #66 缓解）；**CA-OPEN-16 仍 OPEN**。P2 整阶段未完成：剩余 SH-011 Studio、SH-012 集成验收。Scheduler Handler Map 为空，不派发任务；认知循环尚未运行。外部 Stimulus 入站是 capability-gated `POST /v1/stimuli`；管理 API 仍是管理与状态查询，不匿名开放。RUNNING 的 `eventIngress=available_adapter_http`，非 RUNNING 不可用。动作身份的运行时路径未实现。§12 里没有写明进度的验收项仍然未实现。
 - **上位决策**：`ADR-001`（独立运行时 / camelCase 线协议 / snake_case 数据库 / persistence 负责映射）
 - **配套**：`DATA-MODEL.md`（列与约束）、`RUNTIME-LIFECYCLE.md`（状态机）、`TRUST-BOUNDARIES.md`（权限域）
 
@@ -344,7 +344,7 @@ persona (psn)
 | `sessions` | `id` / `external_id` | sessionId / adapter 侧会话引用 | 兼容（`external_id` 即 `externalSessionRef`） |
 | `thought_threads` | `id` | threadId | 兼容 |
 | `tasks` | `id` / `run_id` / `attempt` | taskId / runId / attemptNo | 列已在 `0001`。D-RT1：`claimNext` 领取时 `attempt+1` 并写入新 `runId`；失败重试在下一次领取时再加；崩溃恢复不加 `attempt`、不换 `runId`。D3 的 `claimOne` 已走这条领取路径。Daemon 已装配 Runtime Recovery 与 Scheduler；Scheduler Handler Map 为空，不派发任务；SH-008E 整批仍等待最终独立验收签署 |
-| `events` | `id` / `adapter_id` / `adapter_event_ref` | eventId / 适配器引用 | 列与 `ux_events_dedupe` 已在 `0001`（见 §9.2）。这不表示 Ingress 已具备外部 Stimulus transport |
+| `events` | `id` / `adapter_id` / `adapter_event_ref` | eventId / 适配器引用 | 列与 `ux_events_dedupe` 已在 `0001`（见 §9.2）。外部 Stimulus 由 SH-010 的 capability-gated `POST /v1/stimuli` 接入 |
 | `action_records` | `action_id` | actionId | 兼容 |
 
 ### 9.2 必须的数据模型修正
@@ -496,9 +496,9 @@ CREATE UNIQUE INDEX ux_sessions_external
 | ID | 验收项 | 状态 |
 |---|---|---|
 | I01 | 六类 ID 格式符合 §3.1 正则，长度恒为 30 | **分配器已测（SH-008A）**：`packages/runtime` 生成的六类 ID 在 CI 中每前缀 10000 个全部通过 contracts 的 `is*` / `parse*`，长度恒为 30。格式正则本身在 SH-004 已有测试 |
-| I02 | 所有 ID 由 Harness 生成；Adapter 提交内部 ID 一律拒绝 | 未实现 |
-| I03 | 相同 `(personaId, adapterId, source, adapterEventRef)` 重投返回同一 `eventId` | **部分（SH-008C 进程内 Ingress）**：同键再次 `acceptStimulus` 返回既有 `eventId`，不插入第二行（`packages/runtime/test/ingress.test.ts`）。`bodyVerified` 恒为 `false`。Daemon 已装配 Ingress；Ingress 仍无外部 Stimulus transport；本地 HTTP API 是管理与状态查询接口，不是外部 Stimulus transport。整条验收未通过 |
-| I04 | 不同 Adapter 或不同 persona 使用相同 `adapterEventRef` 不冲突 | **索引已落地，事件用例未测完**：`ux_events_dedupe` 是 `(persona_id, adapter_id, source, adapter_event_ref)`。`ingress.test.ts` 没有用同一 `adapterEventRef` 对两个 persona 或两个 adapter 断言两条事件行。不写成通过 |
+| I02 | 所有 ID 由 Harness 生成；Adapter 提交内部 ID 一律拒绝 | **已实现（SH-010）**：`soul.stimulus.input.v1` 顶层封闭，不含内部 `eventId`；出现 `receivedAt` 或未知字段按 `schema_invalid` 拒绝 |
+| I03 | 相同 `(personaId, adapterId, source, adapterEventRef)` 重投返回同一 `eventId` | **已实现（SH-010）**：HTTP 首次 202、重投 200，返回同一 `eventId`，不插入第二行；`bodyVerified` 仍为 `false`（P1 不比较正文）。E3/E5/E6 与 `ingress.test.ts` 覆盖；SH-010 已验收 |
+| I04 | 不同 Adapter 或不同 persona 使用相同 `adapterEventRef` 不冲突 | **已实现（SH-010）**：唯一索引含 `persona_id` / `adapter_id`；E6 用例用同一 `adapterEventRef` 对两个 persona 断言两条独立事件。SH-010 已验收 |
 | I05 | 每次重试产生新 `runId`，`taskId` 不变，`attemptNo` 递增 | **部分（D1 原语与 D3 派发路径，整条验收未通过）**：`claimNext` 在领取时 `attempt+1` 并写入新 `runId`，`taskId` 不变。失败退回 `queued` 时不加 `attempt`，下一次领取再加。崩溃恢复不加 `attempt`、不换 `runId`。Scheduler 的 `claimOne` 调用 `claimNext`，`scheduler.test.ts` 覆盖 attempt / runId。D4 已随 SH-008D 整批验收通过；Daemon 已装配 Runtime Recovery 与 Scheduler，SH-008E 整批仍等待最终独立验收签署；身份协议这一整条仍未验收通过 |
 | I06 | 同一意图的所有重试复用同一 `actionId` | 未实现 |
 | I07 | 无 `actionId` 或 `actionId` 不匹配的回执被拒绝 | 未实现 |
@@ -512,9 +512,9 @@ CREATE UNIQUE INDEX ux_sessions_external
 | I15 | 审计表（`archive_decisions` / `archive_conflict_records`）均带 `persona_id`，可按人格隔离查询 | 未实现 |
 | I16 | `archive.compare` 只由 Ingress 去重路径调用；未命中去重键时**零**调用 | 未实现 |
 | I17 | `compare` 的判定结果不出现在模型上下文、主观记忆、`events` 任何列与日志正文中 | 未实现 |
-| I18 | 适配器只凭 `adapterEventRef` + `requestNonce` 即可完成重试，**无需**持有内部 `eventId` | 未实现 |
-| I19 | 已终态（`expired` / `rejected`）的事件不被同键重投重开或改写 | **部分（SH-008C 进程内 Ingress）**：同键再投不改写 `expired` / `rejected`（`ingress.test.ts`，`does not reopen an expired or rejected event`）。没有适配器传输层。整条验收未通过 |
+| I18 | 适配器只凭 `adapterEventRef` + `requestNonce` 即可完成重试，**无需**持有内部 `eventId` | **已实现（SH-010）**：CLI `--retry` 复用同一 delivery/nonce/ref；Adapter 不需要保存 `eventId`。E4 测试覆盖 |
+| I19 | 已终态（`expired` / `rejected`）的事件不被同键重投重开或改写 | **已实现（SH-010）**：同键重投不改写既有 `expired` / `rejected`（`ingress.test.ts` 覆盖）；HTTP 路由委托同一 Ingress。适配器传输层已由 capability-gated 路由提供 |
 
 ---
 
-**除文中写成已实现或「部分」的那一层以外，本文档不表示身份协议的运行时行为已经完成。** 进程内 Ingress、任务领取 / 恢复原语已由 SH-008E 装配到 Daemon；但 Ingress 仍无外部 Stimulus transport，SH-008E 整批仍等待最终独立验收签署，身份协议整条仍未验收通过。
+**除文中写成已实现或「部分」的那一层以外，本文档不表示身份协议的运行时行为已经完成。** 进程内 Ingress、任务领取 / 恢复原语已由 SH-008E 装配到 Daemon；SH-010 已提供 capability-gated 外部 Stimulus 入站并完成验收（CA-OPEN-16 仍 OPEN）。SH-008E 整批仍等待最终独立验收签署；身份协议整条仍未验收通过。
