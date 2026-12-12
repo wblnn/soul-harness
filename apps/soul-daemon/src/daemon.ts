@@ -12,10 +12,10 @@
  * What is real: configuration, structured logging, data-directory probe, the
  * single-instance lock, opening SQLite, running migrations, verifying the
  * schema, normalizing crashed personas, `recoverRuntime`, an in-process
- * ingress with no transport, and a scheduler with an empty handler map. What
- * is **not** real yet: external input, task dispatch, HTTP/WebSocket and the
- * health transport. Recovery must finish completely before those later
- * components are created.
+ * ingress, a capability-gated adapter HTTP route once the API is running, and
+ * a scheduler with an empty handler map. Task dispatch, anonymous external
+ * input, WebSocket and the health transport are not real. Recovery must finish
+ * completely before those later components are created.
  *
  * Resource discipline: ingress is closed first, then `scheduler.stop()` is
  * awaited, and only then is the store closed and the instance lock released.
@@ -908,6 +908,9 @@ export class SoulDaemon {
     } catch (error) {
       this.#throwAssemblyFailure(error, 'event_bus_start_failed', 'event bus failed to start');
     }
+    // The bus has no direct transport; the capability-gated adapter HTTP
+    // route is assembled with the API below. At this earlier step neither is
+    // listening, so none/false remains the truthful snapshot.
     this.#logger.info('step_ok', { step: 'event_bus', transport: 'none', acceptsInput: false });
     await this.#boundary();
 

@@ -310,6 +310,32 @@ describe('structured logging', () => {
     expect(line).toContain('"phase":"RUNNING"');
   });
 
+  it('passes only registered adapter status enum values and redacts unknown ones', () => {
+    const { lines, logger } = capture();
+    logger.info('daemon_running', {
+      eventIngress: 'available_adapter_http',
+      transport: 'adapter_http',
+    });
+    logger.info('daemon_running', {
+      eventIngress: 'unavailable_no_transport',
+      transport: 'none',
+    });
+    logger.info('daemon_running', {
+      eventIngress: 'forged_adapter_http',
+      transport: 'forged_http',
+    });
+
+    const accepted = JSON.parse(lines[0] as string) as Record<string, unknown>;
+    const oldValue = JSON.parse(lines[1] as string) as Record<string, unknown>;
+    const forged = JSON.parse(lines[2] as string) as Record<string, unknown>;
+    expect(accepted['eventIngress']).toBe('available_adapter_http');
+    expect(accepted['transport']).toBe('adapter_http');
+    expect(oldValue['eventIngress']).toBe('unavailable_no_transport');
+    expect(oldValue['transport']).toBe('none');
+    expect(forged['eventIngress']).toBe('[redacted]');
+    expect(forged['transport']).toBe('[redacted]');
+  });
+
   it('drops an unknown field name nested under an allowlisted object', () => {
     const phrase = 'secret-user-email-alice@example.com';
     const { lines, logger } = capture();

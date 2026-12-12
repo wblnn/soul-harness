@@ -131,8 +131,8 @@ describe('RECOVERING assembly', () => {
       handlerKinds: 0,
       dispatchesTasks: false,
     });
-    expect(report.components.eventBus.acceptsInput).toBe(false);
-    expect(report.components.eventBus.transport).toBe('none');
+    expect(report.components.eventBus.acceptsInput).toBe(true);
+    expect(report.components.eventBus.transport).toBe('adapter_http');
     expect(report.components.personaLifecycle.autoStarted).toBe(false);
     expect(daemon.status.bootId).toBe(report.bootId);
 

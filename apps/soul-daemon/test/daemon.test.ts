@@ -95,8 +95,8 @@ describe('startup', () => {
     expect(report.components.eventBus).toEqual({
       assembled: true,
       initialized: true,
-      transport: 'none',
-      acceptsInput: false,
+      transport: 'adapter_http',
+      acceptsInput: true,
     });
     expect(report.components.scheduler).toEqual({
       assembled: true,
@@ -108,7 +108,7 @@ describe('startup', () => {
     expect(report.capabilities.scheduler).toBe('running');
     expect(report.capabilities.taskDispatch).toBe('unavailable_no_handlers');
     expect(report.capabilities.eventBus).toBe('assembled_no_transport');
-    expect(report.capabilities.eventIngress).toBe('unavailable_no_transport');
+    expect(report.capabilities.eventIngress).toBe('available_adapter_http');
     expect(report.capabilities.runtimeRecovery).toBe('assembled');
     expect(report.components.httpApi).toBe('running');
     expect(report.components.healthEndpoint).toBe('running');
@@ -144,7 +144,7 @@ describe('startup', () => {
     const running = events(records, 'daemon_running')[0];
     expect(running?.['scheduler']).toBe('running');
     expect(running?.['taskDispatch']).toBe('unavailable_no_handlers');
-    expect(running?.['eventIngress']).toBe('unavailable_no_transport');
+    expect(running?.['eventIngress']).toBe(report.capabilities.eventIngress);
     expect(running?.['httpApi']).toBe('available');
     expect(records.some((record) => record['event'] === 'scheduler_started')).toBe(true);
     expect(
